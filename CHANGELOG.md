@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v4.1 — 2026-12-10
 
 Changes since v4.0. CVL moves from OpenCV 4 to **OpenCV 5** (developed and
 tested on 5.1.0). The sources still compile and pass the whole suite with
