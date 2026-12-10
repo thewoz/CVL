@@ -21,13 +21,17 @@
 #ifndef _H_CVL_H_
 #define _H_CVL_H_
 
-#define CVL_LIB_VERSION "Cvl Lib v4.1.1"
+#define CVL_LIB_VERSION "Cvl Lib v4.2"
 
 //*****************************************************************************
 // General third-party includes (centralized here so the single headers do
 // not need to repeat them).
 //*****************************************************************************
 #include <opencv2/opencv.hpp>
+
+#if CV_VERSION_MAJOR < 5
+  #error "CVL requires OpenCV 5 or later."
+#endif
 
 // Optional opencv_contrib modules: HAVE_OPENCV_* is defined by OpenCV
 // (opencv2/opencv_modules.hpp) for the modules it was built with.

@@ -530,8 +530,8 @@ static void test_blob_draw() {
 // VALUE REGRESSION
 //
 // The blocks below check the numeric results of the library on a synthetic
-// scene, not just that the calls do not crash. The expected values are the
-// same with OpenCV 4.15 and OpenCV 5.1: integer-exact operations are compared
+// scene, not just that the calls do not crash. The expected values were
+// obtained with OpenCV 5.1: integer-exact operations are compared
 // exactly, the ones that go through floating point filters (blur, resize,
 // CLAHE, ...) with a small tolerance, so that a different SIMD path does not
 // break the suite while a real change of behaviour still does.
@@ -580,7 +580,7 @@ static void test_values_threshold() {
 
   struct { const char * algo; double p1; double thr; double sum; double thrMask; double sumMask; } cases[] = {
     { "GLOBAL",     128, 128,  136170, 128,  136170 },
-    { "OTSU",         0, 100,  136170, 100,  136170 },
+    { "OTSU",         0, 100,  136170,  86,  136170 },
     { "MEDIAN",     1.2,  73, 1027650,  69,  424830 },
     { "MODA",       1.3, 286,       0, 286,       0 },
     { "PERCENTILE",  80,  81,  651780,  72,  328950 },
@@ -596,6 +596,37 @@ static void test_values_threshold() {
   cv::Mat src = img.clone(), out;
   cvl::threshold::get(src, out, "ADAPTIVE", 11, 2, -1);
   CHECK(sumOf(out) == 1769955);
+}
+
+//****************************************************************************/
+// threshold: Otsu on a mask and Otsu ignoring one value
+//****************************************************************************/
+static void test_threshold_otsu_mask() {
+  // left half: 50 and 200; right half: 10 and 20. The Otsu threshold of the
+  // whole image separates the halves, the one of the right half 10 from 20
+  cv::Mat img(20, 40, CV_8UC1);
+  for(int y=0; y<20; ++y) for(int x=0; x<40; ++x)
+    img.at<uchar>(y,x) = (uchar)(x < 20 ? (y < 10 ? 50 : 200) : (y < 10 ? 10 : 20));
+  cv::Mat right = cv::Mat::zeros(img.size(), CV_8UC1);
+  right(cv::Rect(20, 0, 20, 20)) = 255;
+  cv::Mat none = cv::Mat::zeros(img.size(), CV_8UC1);
+  int whole = cvl::threshold::utils::otsu(img, cv::Mat());
+  CHECK(whole >= 50 && whole < 200);
+  CHECK(whole == (int)cv::threshold(img, none.clone(), 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU));
+  int masked = cvl::threshold::utils::otsu(img, right);
+  CHECK(masked >= 10 && masked < 20);
+  CHECK(cvl::threshold::utils::otsu(img, none) == 0);
+  // the dispatcher: only the 20s of the right half survive, also in place
+  cv::Mat src = img.clone(), out;
+  CHECK(cvl::threshold::otsu(src, out, right) == masked + 1);
+  CHECK(cv::countNonZero(out) == 200 && cv::countNonZero(out(cv::Rect(20, 10, 20, 10))) == 200);
+  src = img.clone();
+  cvl::threshold::otsu(src, src, right);
+  CHECK(cv::norm(src, out, cv::NORM_INF) == 0);
+  // ignoring one value: without the 200s the threshold falls among 10, 20 and 50
+  int noBright = cvl::threshold::utils::otsu(img, 200);
+  CHECK(noBright >= 10 && noBright < 50);
+  CHECK(cvl::threshold::utils::otsu(img, 999) == whole);
 }
 
 //****************************************************************************/
@@ -944,8 +975,7 @@ static void test_values_io_draw() {
   cvl::draw::cross(canvas, cv::Point2f(90, 50), 3, cv::Scalar(255, 255, 0));
   CHECK(sumOf(canvas) == 86235);
 
-  // text: the glyphs depend on the OpenCV version (OpenCV 5 has a new font
-  // engine), so only check that the text is drawn and centered where asked
+  // text: the glyphs depend on the font built into OpenCV, so only check that the text is drawn and centered where asked
   for(double angle : { 0.0, 30.0, 90.0 }) {
     cv::Mat text(200, 240, CV_8UC3, cv::Scalar::all(0));
     cvl::drawRotatedText(text, "test 123", cv::Point(120, 100), angle, 0.6, cv::Scalar(0, 255, 0));
@@ -995,6 +1025,7 @@ int main() {
   test_blob_draw();
 
   test_values_threshold();
+  test_threshold_otsu_mask();
   test_values_enhance();
   test_values_denoising();
   test_values_convert();

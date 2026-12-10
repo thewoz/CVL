@@ -57,90 +57,40 @@ namespace cvl::threshold {
     //*****************************************************************************
     // otsu
     //*****************************************************************************
-    // Compute Otsu threshold, optionally excluding a specific value
-    // (codice di partenza generato con ChatGPT).
-    inline int otsu(const cv::Mat & src, int excludeValue) {
+    // Compute the Otsu threshold on the pixels of the mask (all of them if the
+    // mask is empty), without applying it. Returns 0 if the mask selects no pixel.
+    inline int otsu(const cv::Mat & src, const cv::Mat & mask) {
 
-      // Controlla che l'immagine sia in scala di grigi
-      if(src.channels() != 1) {
-        cvl::log::error("cvl::threshold::otsu() error: the image must be a CV_8UC1\n");
+      if(src.empty() || src.type() != CV_8UC1) {
+        cvl::log::error("cvl::threshold::otsu() error: the image must be a non-empty CV_8UC1 image\n");
       }
 
-      // un valore fuori da [0,255] significa che non voglio escludere nulla
-      if(excludeValue < 0 || excludeValue > 255)
-        excludeValue = 256;
+      if(!mask.empty() && !cv::hasNonZero(mask)) return 0;
 
-      int totalPixels = (int)src.total();
-      std::vector<int> histogram(257, 0);
+      // con THRESH_DRYRUN OpenCV calcola solo la soglia, ma con una maschera
+      // vuole comunque una destinazione grande quanto l'input
+      cv::Mat unused(src.size(), src.type());
 
-      // Calcola l'istogramma dell'immagine
-      for(int y=0; y<src.rows; y++) {
-        const uchar * row = src.ptr<uchar>(y);
-        for(int x=0; x<src.cols; x++)
-          ++histogram[row[x]];
-      }
-
-      // Calcola il numero totale di pixel da considerare
-      int pixelsToConsider = totalPixels - histogram[(size_t)excludeValue];
-
-      // Somma totale dei pixel
-      double sum = 0;
-
-      for(int i=0; i<256; i++) {
-        if(i!=excludeValue) {
-          sum += i * histogram[(size_t)i];
-        }
-      }
-
-      // Variabili per il calcolo della soglia di Otsu
-      double sumB = 0;
-      int wB = 0;
-      int wF = 0;
-      double varMax = 0;
-
-      // valore di soglia
-      int threshold = 0;
-
-      // Calcolo della soglia di Otsu
-      for(int i=0; i<256; i++) {
-
-        if(i != excludeValue) {
-
-          // Peso della classe background
-          wB += histogram[(size_t)i];
-
-          if(wB == 0) continue;
-
-          // Peso della classe foreground
-          wF = pixelsToConsider - wB;
-
-          if(wF == 0) break;
-
-          sumB += (double)(i * histogram[(size_t)i]);
-
-          // Media della classe background
-          double mB = sumB / wB;
-
-          // Media della classe foreground
-          double mF = (sum - sumB) / wF;
-
-          // Calcola la varianza tra le classi
-          double varBetween = (double)(wB) * (double)(wF) * (mB - mF) * (mB - mF);
-
-          // Aggiorna la soglia se la varianza è massima
-          if(varBetween > varMax) {
-            varMax = varBetween;
-            threshold = i;
-          }
-
-        }
-
-      }
-
-      return threshold;
+      return (int)cv::thresholdWithMask(src, unused, mask, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU | cv::THRESH_DRYRUN);
 
     }
 
+    //*****************************************************************************
+    // otsu
+    //*****************************************************************************
+    // Compute the Otsu threshold ignoring the pixels equal to excludeValue
+    // (a value outside [0, 255] excludes nothing).
+    inline int otsu(const cv::Mat & src, int excludeValue) {
+
+      if(src.empty() || src.type() != CV_8UC1) {
+        cvl::log::error("cvl::threshold::otsu() error: the image must be a non-empty CV_8UC1 image\n");
+      }
+
+      if(excludeValue < 0 || excludeValue > 255) return otsu(src, cv::Mat());
+
+      return otsu(src, cv::Mat(src != excludeValue));
+
+    }
 
     //*****************************************************************************
     // moda
@@ -286,8 +236,8 @@ namespace cvl::threshold {
   // otsu
   //*****************************************************************************
   // Apply Otsu thresholding to the source image.
-  // NOTE: the mask is applied to the output only; it does NOT affect the
-  // computed threshold (utils::otsu above can instead exclude one intensity value).
+  // With a mask the threshold is computed on the pixels of the mask only, and
+  // the output is zero outside it.
   inline double otsu(cv::Mat & src, cv::Mat & dst, const cv::Mat & mask = cv::Mat()) {
 
     utils::checkMask(src, mask, "cvl::threshold::otsu()");
@@ -296,12 +246,15 @@ namespace cvl::threshold {
       dst = cv::Mat(src.size(), CV_8UC1);
     }
 
-    double value = cv::threshold(src, dst, 0, 255, cv::THRESH_OTSU | cv::THRESH_BINARY) + 1;
+    // la soglia va calcolata prima di scrivere dst, che può essere src stessa
+    double threshold = utils::otsu(src, mask);
+
+    cv::threshold(src, dst, threshold, 255, cv::THRESH_BINARY);
 
     if(!mask.empty())
       cv::bitwise_and(dst, mask, dst);
 
-    return value;
+    return threshold + 1;
 
   }
 

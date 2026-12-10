@@ -1,5 +1,38 @@
 # Changelog
 
+## v4.2 — 2026-12-10
+
+Changes since v4.1.1. **OpenCV 4 is no longer supported**: CVL now uses
+functions that only OpenCV 5 has, and `cvl.hpp` refuses to compile with an
+older version. One change also alters a result, see **Breaking changes**.
+
+### Changed
+
+- **`threshold::otsu()` with a mask** computes the threshold on the pixels of
+  the mask only (`cv::thresholdWithMask` with `THRESH_DRYRUN`). Before, the
+  threshold came from the whole image and the mask was only applied to the
+  output.
+- **`threshold::utils::otsu(src, excludeValue)`** is no longer a hand-written
+  Otsu: it calls the new `utils::otsu(src, mask)` with the mask
+  `src != excludeValue`. Same threshold as before on 15000 random images,
+  except 4 exact ties between two equally good thresholds.
+- **`drawRotatedText()`** (and `drawDistanceMarker()`, which uses it) draws
+  with `cv::FontFace`: the text is UTF-8 and is centered on its real bounding
+  box. `fontScale` and `thickness` keep their meaning and become the pixel
+  size (`27 * fontScale`) and the weight (400, 600 or 800) of the font.
+- **Tests**: 304 checks (they were 295).
+
+### Breaking changes
+
+- **OpenCV 5 is required.** Including `<cvl/cvl.hpp>` with OpenCV 4 stops with
+  `CVL requires OpenCV 5 or later`. v4.1.1 is the last version that compiles
+  with OpenCV 4.15.
+- `threshold::otsu()` and `threshold::get(..., "OTSU", ...)` called with a
+  mask return a different threshold whenever the pixels outside the mask have
+  a different distribution from those inside. Without a mask nothing changes.
+- `threshold::utils::otsu()` now requires a `CV_8UC1` image (it accepted any
+  single-channel type and read it as 8-bit).
+
 ## v4.1.1 — 2026-12-10
 
 Changes since v4.1. No change to the public API: the results are the same,

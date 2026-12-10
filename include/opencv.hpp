@@ -287,22 +287,28 @@ namespace cvl {
   // Draw alpha-blended text rotated by angleDeg and centered at a point.
   inline void drawRotatedText(cv::Mat & image, const std::string & text, const cv::Point & center, double angleDeg, double fontScale, const cv::Scalar & color, int thickness = 2) {
 
-    int baseline = 0;
-
-    cv::Size textSize = cv::getTextSize(text, cv::FONT_HERSHEY_SIMPLEX, fontScale, thickness, &baseline);
-
     int margin = 20;
-    int w = textSize.width + 2 * margin;
-    int h = textSize.height + baseline + 2 * margin;
+
+    // font TrueType incorporato in OpenCV (testo UTF-8). fontScale e thickness
+    // diventano altezza in pixel e peso del font, con le stesse proporzioni
+    // che avevano con il vecchio font Hershey
+    cv::FontFace face;
+
+    int size   = std::max(1, cvRound(fontScale * 27));
+    int weight = (thickness <= 1) ? 400 : ((thickness == 2) ? 600 : 800);
+
+    // ingombro del testo scritto con l'origine in (0,0)
+    cv::Rect box = cv::getTextSize(cv::Size(), text, cv::Point(0,0), face, size, weight);
+
+    int w = box.width  + 2 * margin;
+    int h = box.height + 2 * margin;
 
     // Canvas BGRA completamente trasparente
     cv::Mat textImg(h, w, CV_8UC4, cv::Scalar(0, 0, 0, 0));
     cv::Mat alpha(h, w, CV_8UC1, cv::Scalar(0));
 
-    cv::Point org(margin, margin + textSize.height);
-
     // Disegno il testo nella maschera alpha
-    cv::putText(alpha, text, org, cv::FONT_HERSHEY_SIMPLEX, fontScale, cv::Scalar(255), thickness, cv::LINE_AA);
+    cv::putText(alpha, text, cv::Point(margin - box.x, margin - box.y), cv::Scalar(255), face, size, weight);
 
     // Copio il colore del testo e il suo alpha nel canvas BGRA
     for(int y = 0; y < h; ++y) {
