@@ -113,7 +113,7 @@ namespace cvl::background {
 
           if(comulative >= median_index) {
 
-            dstRow[x] = i;
+            dstRow[x] = (uchar)i;
 
             break;
 
@@ -175,7 +175,7 @@ namespace cvl::background {
 
         } // for i
 
-        dstRow[x] = moda_index;
+        dstRow[x] = (uchar)moda_index;
 
       }
 
@@ -224,7 +224,7 @@ namespace cvl::background {
         if((pixelOri <= (pixelBgr + delta)) && (pixelOri >= (pixelBgr - delta))){
           dstRow[x] = 0;
         } else {
-          dstRow[x] = pixelOri;
+          dstRow[x] = (uchar)pixelOri;
         }
 
       }
@@ -267,7 +267,7 @@ namespace cvl::background {
       cvl::log::error("cvl::background::get() error: the input image list is empty\n");
     }
 
-    int index = src.size() * 0.5;
+    int index = (int)(src.size() * 0.5);
 
     if(algo.compare("LIGHTEST") == 0)
       return lightest(src, dst);
@@ -285,10 +285,10 @@ namespace cvl::background {
       return avg(src, dst);
 
     if(algo.compare("NONE") == 0)
-      return (void) src[index].copyTo(dst);
+      return (void) src[(size_t)index].copyTo(dst);
 
     if(algo.compare("FIXED") == 0)
-      return fixed(src[index], dst, value);
+      return fixed(src[(size_t)index], dst, value);
 
     cvl::log::error("cvl::background::get() error: unknown background type '%s'\n"
                     "You can choose between:\n"

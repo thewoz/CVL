@@ -127,7 +127,7 @@ namespace cvl::baricenter {
 
     for(size_t i=0; i<pixels.size(); ++i) {
 
-      totalPixelsIntensity += pixels[i].z;
+      totalPixelsIntensity += (size_t)pixels[i].z;
 
       baricenter.x += (pixels[i].z * pixels[i].x);
       baricenter.y += (pixels[i].z * pixels[i].y);
@@ -161,7 +161,7 @@ namespace cvl::baricenter {
 
     for(size_t i=0; i<pixels.size(); ++i) {
 
-      totalPixelsIntensity += 255 - pixels[i].z;
+      totalPixelsIntensity += (size_t)(255 - pixels[i].z);
 
       baricenter.x += ((255 - pixels[i].z) * pixels[i].x);
       baricenter.y += ((255 - pixels[i].z) * pixels[i].y);

@@ -4,9 +4,10 @@
 # ones that only produce noise on this code base:
 #   reserved-identifier            the header guards (_H_CVL_*) and the _name
 #                                  parameters are the style of the library
-#   narrowing-conversions          double -> int on coordinates and int -> uchar
-#                                  on intensities are intentional (see the
-#                                  -Wconversion policy in TODO.md)
+#   narrowing-conversions          the conversions that lose information are
+#                                  explicit casts and are checked by the
+#                                  compiler (-Wconversion in the Makefile);
+#                                  this check also flags int -> float
 #   signed-bitwise                 OpenCV flags and bit masks
 #   easily-swappable-parameters    (x, y), (width, height), (alpha, beta), ...
 #   exception-escape,

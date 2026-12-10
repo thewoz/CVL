@@ -51,7 +51,7 @@ namespace cvl::blobsplitting {
 
     // per ogni blob disegno un cerchio intorno al baricentro
     for(size_t i=0; i<blobs.size(); ++i)
-      cv::circle(dst, cv::Point(blobs[i].baricenter.x, blobs[i].baricenter.y), radius, color, -1);
+      cv::circle(dst, cv::Point((int)blobs[i].baricenter.x, (int)blobs[i].baricenter.y), radius, color, -1);
 
   }
 
@@ -104,7 +104,7 @@ namespace cvl::blobsplitting {
         }
 
         // trovo le componenti connesse
-        cvl::labeling::get(thrsImg, labelingNeighboursType, minMass, tmpBlobs, original, blob.offset);
+        cvl::labeling::get(thrsImg, labelingNeighboursType, (size_t)minMass, tmpBlobs, original, blob.offset);
 
         // se l'ho diviso o è rimasto un troppo piccolo o non è rimasto nulla esco
         if(tmpBlobs.size() > 1 || tmpBlobs.size() == 0 || (tmpBlobs.size() == 1 && (int)tmpBlobs[0].size() <= exitMass)) break;
@@ -161,7 +161,7 @@ namespace cvl::blobsplitting {
       }
 
       // rietichetto
-      cvl::labeling::get(thrsImg, labelingNeighboursType, minMass, tmpBlobs, original, offset);
+      cvl::labeling::get(thrsImg, labelingNeighboursType, (size_t)minMass, tmpBlobs, original, offset);
 
     }
 
@@ -258,7 +258,7 @@ namespace cvl::blobsplitting {
 
       fixed(blobs, mask, radius);
 
-      cvl::labeling::get(mask, labelingNeighboursType, minMass, blobs, original);
+      cvl::labeling::get(mask, labelingNeighboursType, (size_t)minMass, blobs, original);
 
       return;
 
@@ -314,7 +314,7 @@ namespace cvl::blobsplitting {
       double r = sqrt(blobs[i].size() / M_PI) * 2.5;
 
       // disegno un cerchio nero per dire che quell'area non so cosa sia
-      cv::circle(markers, blobs[i].baricenter, r, cv::Scalar(0), cv::FILLED);
+      cv::circle(markers, blobs[i].baricenter, (int)r, cv::Scalar(0), cv::FILLED);
 
       //TODO: forse meglio questo da valutare allargando anche i punti
       //cv::rectangle(markers, blobs[i].rotatedRect.boundingRect(), cv::Scalar(0), cv::FILLED);
@@ -329,7 +329,7 @@ namespace cvl::blobsplitting {
     // ciclo sui blob dopo lo split e metto i seed
     for(int i=0; i<(int)newBlobs.size(); ++i) {
 
-      newBlobs[i].draw(markers, i+1);
+      newBlobs[(size_t)i].draw(markers, i+1);
 
   #ifdef _DEBUG_CVL_BLOBSPLITTING_
       colorTab.push_back(cvl::getRandomColor(30));
@@ -374,7 +374,7 @@ namespace cvl::blobsplitting {
 
         if(index > 0 && index <= (int)newBlobs.size()) {
           //newBlobs[index-1].add(j, i, original.at<uchar>(i,j));
-          tmpPixels[index-1].push_back(cv::Point3i(j, i, original.at<uchar>(i,j)));
+          tmpPixels[(size_t)index-1].push_back(cv::Point3i(j, i, original.at<uchar>(i,j)));
         }
 
       }
@@ -389,7 +389,7 @@ namespace cvl::blobsplitting {
     // se il watershed mi ha ucciso un blob rimetto quello originale
     // questo caso è successo sicuramente una volta in 20241206_ACQ4 CAM3 frame 1092
     // quando un blob, che era solo una riga (4x1), accanto al bordo, y=0, veniva ucciso
-    for(int i=0; i<(int)newBlobs.size(); ++i) {
+    for(size_t i=0; i<newBlobs.size(); ++i) {
 
       // solo se ci stanno i pixel nuovi
       if(tmpPixels[i].size() != 0) {

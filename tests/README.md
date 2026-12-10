@@ -52,6 +52,8 @@ its 1D result and only one check of the old suite noticed.
 | `contours::get` | Oracle | filled 3×3 square → 8 internal / 12 external boundary pixels |
 | `convert::from16to8` (LINEAR_MINMAX, UPPER, LOWER) | Oracle | min→0, max→255; UPPER returns `(INF,INF)`; `0x01FF` → exact high byte `1` (UPPER) and low byte `255` (LOWER) |
 | `clustering::NN` | Oracle | 4 points in two far-apart pairs → 2 clusters of 2 |
+| `utils` grid overloads (`medianFirstNNDistance`, `connectedComponents`) | Oracle | on 6 point sets (random, duplicates, collinear, coincident, groups, lattice) the grid gives exactly the median distance and the clusters of the brute-force version, also with a zero, negative or infinite distance; empty and single-point sets |
+| `labeling::get` (details) | Oracle | a "U" whose arms join on the last row is one blob; pixels listed row by row with the intensity of the original; minimum mass (0 returns no empty blob); empty mask; offset on a crop |
 | `colors` (`RGBtoHex`, `BGRtoHex`, `getRGBHex`, `get`), `utils::decToHex` | Oracle | `RGBtoHex(255,0,0)=="#FF0000"`, `get("red")==(0,0,255)` BGR, `decToHex(0)=="00"`; **regression: `getRGBHex("red")=="#FF0000"`** (before the fix the BGR palette went through `RGBtoHex` and came out with R/B swapped) |
 | `utils::median` | Oracle | `{3,1,2}→2`, `{4,1,3,2}→2.5` |
 | `io::basename/subdirName/isToSkip` | Oracle | exact string / bool results; **regression: `subdirName("a/b.png")=="a"`** (top-level relative dirs used to return `""`) |

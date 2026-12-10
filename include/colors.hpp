@@ -450,7 +450,7 @@ namespace cvl {
     // Register a color in the palette (RGB args are stored as BGR).
     static void add(const std::string & name, int r, int g, int b) {
       ensurePalette();
-      _colors[normalize(name)] = cv::Vec3b(b, g, r);
+      _colors[normalize(name)] = cv::Vec3b((uchar)b, (uchar)g, (uchar)r);
     }
 
     //*****************************************************************************
@@ -472,7 +472,7 @@ namespace cvl {
 
       auto & generator = cvl::utils::rng();
 
-      return cv::Vec3b(distribution(generator), distribution(generator), distribution(generator));
+      return cv::Vec3b((uchar)distribution(generator), (uchar)distribution(generator), (uchar)distribution(generator));
 
     }
 
@@ -502,8 +502,8 @@ namespace cvl {
 
       lowered.reserve(value.size());
 
-      for(unsigned char ch : value) {
-        lowered.push_back((char)(std::tolower(ch)));
+      for(char ch : value) {
+        lowered.push_back((char)(std::tolower((unsigned char)ch)));
       }
 
       return lowered;

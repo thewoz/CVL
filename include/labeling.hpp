@@ -30,35 +30,11 @@
 #include <vector>
 #include <string>
 #include <utility>
-#include <climits>
-
-#define MERGE_MASS_LABEL(a,b) do { labelMass[(b)] += labelMass[(a)]; labelMass[(a)] = -(b); } while(0)
 
 //*****************************************************************************
 // namespace cvl::labeling
 //*****************************************************************************
 namespace cvl::labeling {
-
-  //*****************************************************************************
-  // namespace utils
-  //*****************************************************************************
-  namespace utils {
-
-    //*****************************************************************************
-    // findRoot
-    //*****************************************************************************
-    // Find the root label in the union-find structure.
-    inline int findRoot(int startLabel, const std::vector<int> & labelMass) {
-
-      while(labelMass[startLabel] < 0)
-        startLabel = -labelMass[startLabel];
-
-      return startLabel;
-
-    }
-
-
-  } /* namespace utils */
 
   enum { NEAREST_NEIGHBOURS, NEXT_NEAREST_NEIGHBOURS };
 
@@ -91,110 +67,58 @@ namespace cvl::labeling {
 
     }
 
-    std::vector<int> labelMass(1,0);
+    // componenti connesse con OpenCV: labels vale 0 sullo sfondo e 1..count-1 sui blob
+    cv::Mat labels;
 
-    int label = 1;
+    int count = cv::connectedComponents(src, labels, eight_connectivity ? 8 : 4, CV_32S);
 
-    // matrice dei label con bordo di 1 pixel, un solo buffer contiguo
-    // (matrixLabel[y] punta alla riga y, così la sintassi [y][x] resta invariata)
-    cv::Size workImageSize(src.cols + 2, src.rows + 2);
+    // OpenCV non garantisce l'ordine dei label: li rinumero nell'ordine in cui
+    // compare il primo pixel di ogni componente scorrendo l'immagine per righe,
+    // e intanto conto la massa di ogni componente
+    std::vector<int> order((size_t)count, -1);
 
-    std::vector<int> matrixData((size_t)workImageSize.height * workImageSize.width, 0);
+    std::vector<size_t> mass;
 
-    std::vector<int *> matrixLabel(workImageSize.height);
+    for(int y=0; y<labels.rows; ++y) {
 
-    for(int i=0; i<workImageSize.height; ++i)
-      matrixLabel[i] = matrixData.data() + (size_t)i * workImageSize.width;
+      const int * row = labels.ptr<int>(y);
 
-    int neighbors_found;
+      for(int x=0; x<labels.cols; ++x) {
 
-    int neighbors[4];
+        if(row[x] == 0) continue;
 
-    for(int y=1; y<workImageSize.height-1; ++y) {
+        int & index = order[(size_t)row[x]];
 
-      for(int x=1; x<workImageSize.width-1; ++x) {
-
-        /* if the pixel is not a background pixel */
-        if(src.at<uchar>(y-1,x-1) != 0){
-
-          neighbors_found = 0;
-
-          if(matrixLabel[y][x-1] != 0){
-            neighbors[neighbors_found] = utils::findRoot(matrixLabel[y][x-1], labelMass);
-            neighbors_found++;
-          }
-
-          if(matrixLabel[y-1][x] != 0){
-            neighbors[neighbors_found] = utils::findRoot(matrixLabel[y-1][x], labelMass);
-            neighbors_found++;
-          }
-
-          if(eight_connectivity){
-
-            if(matrixLabel[y-1][x-1] != 0){
-              neighbors[neighbors_found] = utils::findRoot(matrixLabel[y-1][x-1], labelMass);
-              neighbors_found++;
-            }
-
-            if(matrixLabel[y-1][x+1] != 0){
-              neighbors[neighbors_found] = utils::findRoot(matrixLabel[y-1][x+1], labelMass);
-              neighbors_found++;
-            }
-
-          }
-
-          if(neighbors_found == 0){
-
-            matrixLabel[y][x] = label;
-
-            labelMass.push_back(1);
-
-            label++;
-
-          } else {
-
-            int min_label = INT_MAX;
-
-            /* find the neighbours with the minimum label */
-            for(int i=0; i<neighbors_found; ++i)
-              if(min_label > neighbors[i]) min_label = neighbors[i];
-
-            matrixLabel[y][x] = min_label;
-
-            labelMass[min_label] += 1;
-
-            for(int i=0; i<neighbors_found; ++i)
-              for(int j=i-1; j>=0; --j)
-                if(neighbors[i] == neighbors[j])
-                  neighbors[i] = -1;
-
-            for(int i=0; i<neighbors_found; ++i)
-              if(neighbors[i] != min_label && neighbors[i] != -1)
-                MERGE_MASS_LABEL(neighbors[i], min_label);
-
-          }
-
+        if(index < 0) {
+          index = (int)mass.size();
+          mass.push_back(0);
         }
+
+        ++mass[(size_t)index];
 
       }
 
     }
 
-    // the labels are dense integers in [1, labelMass.size()-1], so a vector
-    // indexed by root label is enough to collect the pixels (O(1) per pixel)
-    std::vector<std::vector<cv::Point>> foundBlobs(labelMass.size());
+    // i blob sotto la massa minima non vengono nemmeno raccolti
+    std::vector<cvl::blob_t> foundBlobs(mass.size());
 
-    for(int y=1; y<workImageSize.height-1; ++y) {
+    for(size_t i=0; i<mass.size(); ++i)
+      if(mass[i] >= minClusterMass) foundBlobs[i].pixels.reserve(mass[i]);
 
-      for(int x=1; x<workImageSize.width-1; ++x) {
+    for(int y=0; y<labels.rows; ++y) {
 
-        if(matrixLabel[y][x] != 0) {
+      const int * row = labels.ptr<int>(y);
 
-          int found_label = utils::findRoot(matrixLabel[y][x], labelMass);
+      for(int x=0; x<labels.cols; ++x) {
 
-          foundBlobs[found_label].push_back(cv::Point(x-1,y-1));
+        if(row[x] == 0) continue;
 
-        }
+        size_t index = (size_t)order[(size_t)row[x]];
+
+        if(mass[index] < minClusterMass) continue;
+
+        foundBlobs[index].add(x+offset.x, y+offset.y, original.at<uchar>(y+offset.y, x+offset.x));
 
       }
 
@@ -202,22 +126,8 @@ namespace cvl::labeling {
 
     blobs.clear();
 
-    for(size_t root=0; root<foundBlobs.size(); ++root){
-
-      std::vector<cv::Point> & points = foundBlobs[root];
-
-      if(points.size() < minClusterMass) continue;
-
-      cvl::blob_t blob;
-
-      blob.pixels.reserve(points.size());
-
-      for(size_t i=0; i<points.size(); ++i)
-        blob.add(points[i].x+offset.x, points[i].y+offset.y, original.at<uchar>(points[i].y+offset.y, points[i].x+offset.x));
-
-      blobs.add(std::move(blob));
-
-    }
+    for(size_t i=0; i<foundBlobs.size(); ++i)
+      if(mass[i] >= minClusterMass) blobs.add(std::move(foundBlobs[i]));
 
     blobs.finalize();
 

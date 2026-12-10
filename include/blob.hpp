@@ -150,7 +150,7 @@ namespace cvl {
       fprintf(out, "iMin: %d iMax: %d\n", iMin, iMax);
       fprintf(out, "size: %zu\n", pixels.size());
       fprintf(out, "pixels:\n");
-      for(int i=0; i<(int)pixels.size(); ++i) fprintf(out, "\t%d) %d %d - %d\n", i, pixels[i].x, pixels[i].y, pixels[i].z);
+      for(size_t i=0; i<pixels.size(); ++i) fprintf(out, "\t%zu) %d %d - %d\n", i, pixels[i].x, pixels[i].y, pixels[i].z);
       fprintf(out, "\n");
 
     }
@@ -216,13 +216,13 @@ namespace cvl {
 
       if(dst.type() == CV_8UC1) {
         for(size_t i=0; i<pixels.size(); i++)
-          dst.at<uchar>(pixels[i].y-_offset.y, pixels[i].x-_offset.x) = pixels[i].z;
+          dst.at<uchar>(pixels[i].y-_offset.y, pixels[i].x-_offset.x) = (uchar)pixels[i].z;
         status = true;
       }
 
       if(dst.type() == CV_8UC3) {
         for(size_t i=0; i<pixels.size(); i++)
-          dst.at<cv::Vec3b>(pixels[i].y-_offset.y, pixels[i].x-_offset.x) = cv::Vec3b(pixels[i].z, pixels[i].z, pixels[i].z);
+          dst.at<cv::Vec3b>(pixels[i].y-_offset.y, pixels[i].x-_offset.x) = cv::Vec3b((uchar)pixels[i].z, (uchar)pixels[i].z, (uchar)pixels[i].z);
         status = true;
       }
 
@@ -278,13 +278,13 @@ namespace cvl {
 
       if(dst.type() == CV_8UC1) {
         for(size_t i=0; i<pixels.size(); i++)
-          dst.at<uchar>(pixels[i].y-_offset.y, pixels[i].x-_offset.x) = 255 - pixels[i].z;
+          dst.at<uchar>(pixels[i].y-_offset.y, pixels[i].x-_offset.x) = (uchar)(255 - pixels[i].z);
         status = true;
       }
 
       if(dst.type() == CV_8UC3) {
         for(size_t i=0; i<pixels.size(); i++)
-          dst.at<cv::Vec3b>(pixels[i].y-_offset.y, pixels[i].x-_offset.x) = cv::Vec3b(255 - pixels[i].z, 255 - pixels[i].z, 255 - pixels[i].z);
+          dst.at<cv::Vec3b>(pixels[i].y-_offset.y, pixels[i].x-_offset.x) = cv::Vec3b((uchar)(255 - pixels[i].z), (uchar)(255 - pixels[i].z), (uchar)(255 - pixels[i].z));
         status = true;
       }
 
@@ -339,7 +339,7 @@ namespace cvl {
     // Draw the blob label next to its barycenter (shifted by half the ROI size).
     void drawLabel(cv::Mat & dst, const cv::Vec3b & color = cvl::yellow, int scaleFactor = 1) const {
 
-      cvl::drawNumber(dst, label, cv::Point2i((baricenter.x*scaleFactor) + roi.width * 0.5, (baricenter.y*scaleFactor) + roi.height * 0.5), color);
+      cvl::drawNumber(dst, label, cv::Point2i((int)((baricenter.x*scaleFactor) + roi.width * 0.5), (int)((baricenter.y*scaleFactor) + roi.height * 0.5)), color);
 
     }
 

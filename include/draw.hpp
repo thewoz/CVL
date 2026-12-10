@@ -61,8 +61,8 @@ namespace cvl::draw {
       double theta1 = i * angleStep;
       double theta2 = theta1 + dashAngle;
 
-      cv::Point pt1(center.x + radius * cos(theta1), center.y + radius * sin(theta1));
-      cv::Point pt2(center.x + radius * cos(theta2), center.y + radius * sin(theta2));
+      cv::Point pt1((int)(center.x + radius * cos(theta1)), (int)(center.y + radius * sin(theta1)));
+      cv::Point pt2((int)(center.x + radius * cos(theta2)), (int)(center.y + radius * sin(theta2)));
 
       cv::line(image, pt1, pt2, color, thickness, cv::LINE_AA);
 
@@ -82,8 +82,8 @@ namespace cvl::draw {
       cvl::log::error("cvl::draw::cross() error: the destination image must be CV_8UC3\n");
     }
 
-    cv::line(image, cv::Point(center.x-length, center.y-length), cv::Point(center.x+length, center.y+length), color, thickness);
-    cv::line(image, cv::Point(center.x+length, center.y-length), cv::Point(center.x-length, center.y+length), color, thickness);
+    cv::line(image, cv::Point((int)(center.x-length), (int)(center.y-length)), cv::Point((int)(center.x+length), (int)(center.y+length)), color, thickness);
+    cv::line(image, cv::Point((int)(center.x+length), (int)(center.y-length)), cv::Point((int)(center.x-length), (int)(center.y+length)), color, thickness);
 
   }
 

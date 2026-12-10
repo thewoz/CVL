@@ -5,7 +5,7 @@ LIBRARY_NAME=cvl
 
 # Test build configuration
 CXX      ?= c++
-CXXFLAGS ?= -std=c++17 -Wall -Wextra -O2
+CXXFLAGS ?= -std=c++17 -Wall -Wextra -Wconversion -O2
 # -isystem: gli header OpenCV non devono generare warning nelle build -Wpedantic
 OPENCV_CFLAGS = $(shell pkg-config --cflags opencv5 | sed 's/-I/-isystem /g')
 OPENCV_LIBS   = $(shell pkg-config --libs opencv5)
@@ -51,7 +51,7 @@ test:
 # one-time allocations alive until exit anyway. OpenCL is disabled because the
 # Apple Intel GPU driver crashes on its own (see tests/README.md).
 test_asan:
-	$(CXX) -std=c++17 -Wall -Wextra -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -D_DEBUG_CVL_LIBS_ $(OPENCV_CFLAGS) -Iinclude $(TEST_SRC) -o $(TEST_BIN_ASAN) $(OPENCV_LIBS) -Wl,-rpath,$(OPENCV_LIBDIR)
+	$(CXX) -std=c++17 -Wall -Wextra -Wconversion -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -D_DEBUG_CVL_LIBS_ $(OPENCV_CFLAGS) -Iinclude $(TEST_SRC) -o $(TEST_BIN_ASAN) $(OPENCV_LIBS) -Wl,-rpath,$(OPENCV_LIBDIR)
 	OPENCV_OPENCL_RUNTIME=disabled ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ./$(TEST_BIN_ASAN)
 
 # Static analysis of the library, the example and the test: cppcheck on every

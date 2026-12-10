@@ -415,7 +415,7 @@ namespace cvl {
 
           data += offset;
 
-          if(read != columns[colIndex]) { ++read; continue; }
+          if(read != columns[(size_t)colIndex]) { ++read; continue; }
 
           arguments.add(arg);
 
@@ -535,7 +535,7 @@ namespace cvl {
 
       // partial selection (O(n)) is enough to locate the median element(s),
       // no need to fully sort the container
-      std::nth_element(set.begin(), set.begin() + halfSize, set.end());
+      std::nth_element(set.begin(), set.begin() + (std::ptrdiff_t)halfSize, set.end());
 
       double median = 0;
 
@@ -544,7 +544,7 @@ namespace cvl {
       } else {
         // for an even count the lower median is the max of the left partition
         double upper = set[halfSize];
-        double lower = *std::max_element(set.begin(), set.begin() + halfSize);
+        double lower = *std::max_element(set.begin(), set.begin() + (std::ptrdiff_t)halfSize);
         median = (lower + upper) * 0.5;
       }
 
@@ -592,12 +592,235 @@ namespace cvl {
 
           double dist = op(data[i], data[j]);
 
-          if(dist < minDist[i]) minDist[i] = dist;
-          if(dist < minDist[j]) minDist[j] = dist;
+          if(dist < minDist[i]) minDist[i] = (float)dist;
+          if(dist < minDist[j]) minDist[j] = (float)dist;
 
         }
 
       }
+
+      return median(minDist);
+
+    }
+
+    //*****************************************************************************
+    // class grid_t
+    //*****************************************************************************
+    // Uniform spatial grid over a set of 2D points, used to look for the
+    // neighbors of a point without scanning the whole set.
+    template <typename P>
+    class grid_t {
+
+    public:
+
+      //*****************************************************************************
+      // grid_t
+      //*****************************************************************************
+      // Build the grid. minCellSize is a lower bound on the side of a cell: the
+      // side actually used is the larger between it and the one that puts about
+      // one point in each cell.
+      grid_t(const std::vector<cv::Point_<P>> & _points, double minCellSize = 0) : points(_points) {
+
+        if(points.empty()) return;
+
+        double xMax = points[0].x, yMax = points[0].y;
+
+        xMin = points[0].x; yMin = points[0].y;
+
+        for(std::size_t i=1; i<points.size(); ++i) {
+          if(points[i].x < xMin) xMin = points[i].x;
+          if(points[i].x > xMax) xMax = points[i].x;
+          if(points[i].y < yMin) yMin = points[i].y;
+          if(points[i].y > yMax) yMax = points[i].y;
+        }
+
+        double width = xMax - xMin, height = yMax - yMin;
+
+        // circa un punto per cella; se i punti sono allineati l'area è nulla e
+        // uso il lato più lungo
+        cellSize = std::sqrt(width * height / (double)points.size());
+
+        if(!(cellSize > 0)) cellSize = std::max(width, height) / (double)points.size();
+
+        if(minCellSize > cellSize) cellSize = minCellSize;
+
+        // punti tutti coincidenti, oppure lato minimo o coordinate non finiti:
+        // una cella sola
+        if(!(cellSize > 0) || !std::isfinite(cellSize)) cellSize = std::max(width, height);
+
+        if(!(cellSize > 0) || !std::isfinite(cellSize)) cellSize = 1;
+
+        cols = toCell(width  / cellSize, INT_MAX - 1) + 1;
+        rows = toCell(height / cellSize, INT_MAX - 1) + 1;
+
+        // una griglia più grande di qualche cella per punto sarebbe solo memoria
+        // sprecata: può succedere solo con punti allineati o quasi
+        while((double)cols * (double)rows > 4.0 * (double)points.size() + 64.0) {
+          cellSize *= 2;
+          cols = toCell(width  / cellSize, INT_MAX - 1) + 1;
+          rows = toCell(height / cellSize, INT_MAX - 1) + 1;
+        }
+
+        // i punti di ogni cella sono contigui in items, in ordine di indice:
+        // quelli della cella c stanno in [cellStart[c], cellStart[c+1])
+        cellStart.assign((std::size_t)cols * (std::size_t)rows + 1, 0);
+
+        for(std::size_t i=0; i<points.size(); ++i)
+          ++cellStart[cellOf(points[i]) + 1];
+
+        for(std::size_t c=1; c<cellStart.size(); ++c)
+          cellStart[c] += cellStart[c-1];
+
+        std::vector<std::size_t> next(cellStart.begin(), cellStart.end()-1);
+
+        items.resize(points.size());
+
+        for(std::size_t i=0; i<points.size(); ++i)
+          items[next[cellOf(points[i])]++] = i;
+
+      }
+
+      //*****************************************************************************
+      // nearestDistance
+      //*****************************************************************************
+      // Distance between the point of the given index and its nearest neighbor
+      // (FLT_MAX if the set has no other point).
+      double nearestDistance(std::size_t index) const {
+
+        const cv::Point_<P> & point = points[index];
+
+        int cx = col(point.x), cy = row(point.y);
+
+        double best = FLT_MAX;
+
+        // guardo le celle ad anelli quadrati sempre più larghi: finito l'anello
+        // ring, ogni punto non ancora visto dista almeno ring * cellSize
+        for(int ring=0; ring<std::max(cols, rows); ++ring) {
+
+          int x0 = cx - ring, x1 = cx + ring, y0 = cy - ring, y1 = cy + ring;
+
+          for(int y=std::max(y0, 0); y<=std::min(y1, rows-1); ++y) {
+
+            // delle righe interne all'anello servono solo le due celle ai lati
+            int step = (y == y0 || y == y1) ? 1 : (x1 - x0);
+
+            if(step < 1) step = 1;
+
+            for(int x=x0; x<=x1; x+=step) {
+
+              if(x < 0 || x >= cols) continue;
+
+              std::size_t cell = (std::size_t)y * (std::size_t)cols + (std::size_t)x;
+
+              for(std::size_t k=cellStart[cell]; k<cellStart[cell+1]; ++k) {
+
+                if(items[k] == index) continue;
+
+                double dist = cv::norm(point - points[items[k]]);
+
+                if(dist < best) best = dist;
+
+              }
+
+            }
+
+          }
+
+          if(best <= (double)ring * cellSize) break;
+
+        }
+
+        return best;
+
+      }
+
+      //*****************************************************************************
+      // neighbors
+      //*****************************************************************************
+      // Append to found the indexes of the points within maxDist from the point of
+      // the given index and for which keep(index) is true. Cell by cell, so the
+      // indexes are not sorted.
+      template <typename Keep>
+      void neighbors(std::size_t index, double maxDist, std::vector<std::size_t> & found, Keep keep) const {
+
+        const cv::Point_<P> & point = points[index];
+
+        int x0 = col(point.x - maxDist), x1 = col(point.x + maxDist);
+        int y0 = row(point.y - maxDist), y1 = row(point.y + maxDist);
+
+        for(int y=y0; y<=y1; ++y) {
+
+          for(int x=x0; x<=x1; ++x) {
+
+            std::size_t cell = (std::size_t)y * (std::size_t)cols + (std::size_t)x;
+
+            for(std::size_t k=cellStart[cell]; k<cellStart[cell+1]; ++k) {
+
+              if(!keep(items[k])) continue;
+
+              if(cv::norm(point - points[items[k]]) <= maxDist) found.push_back(items[k]);
+
+            }
+
+          }
+
+        }
+
+      }
+
+    private:
+
+      //*****************************************************************************
+      // toCell
+      //*****************************************************************************
+      // Cell index of a coordinate already divided by the cell size, clamped to
+      // [0, last] (also when it is not finite).
+      static int toCell(double value, int last) {
+
+        if(!(value > 0)) return 0;
+
+        if(value >= (double)last) return last;
+
+        return (int)value;
+
+      }
+
+      int col(double x) const { return toCell((x - xMin) / cellSize, cols - 1); }
+      int row(double y) const { return toCell((y - yMin) / cellSize, rows - 1); }
+
+      std::size_t cellOf(const cv::Point_<P> & point) const {
+        return (std::size_t)row(point.y) * (std::size_t)cols + (std::size_t)col(point.x);
+      }
+
+      const std::vector<cv::Point_<P>> & points;
+
+      double xMin = 0, yMin = 0;
+
+      double cellSize = 1;
+
+      int cols = 1, rows = 1;
+
+      std::vector<std::size_t> cellStart = std::vector<std::size_t>(2, 0);
+
+      std::vector<std::size_t> items;
+
+    }; /* class grid_t */
+
+    //*****************************************************************************
+    // medianFirstNNDistance
+    //*****************************************************************************
+    // Overload for 2D points with the Euclidean distance: same result as the
+    // generic version, but the nearest neighbors are looked for on a grid
+    // instead of comparing every pair of points.
+    template <typename P>
+    double medianFirstNNDistance(const std::vector<cv::Point_<P>> & data) {
+
+      grid_t<P> grid(data);
+
+      std::vector<float> minDist(data.size(), FLT_MAX);
+
+      for(std::size_t i=0; i<data.size(); ++i)
+        minDist[i] = (float)grid.nearestDistance(i);
 
       return median(minDist);
 
@@ -656,6 +879,56 @@ namespace cvl {
     }
 
     //*****************************************************************************
+    // connectedComponents
+    //*****************************************************************************
+    // Overload for 2D points with the Euclidean distance: same clusters, in the
+    // same order, as the generic version, but the neighbors are looked for on a
+    // grid instead of comparing every pair of points.
+    template <typename P>
+    void connectedComponents(const std::vector<cv::Point_<P>> & data, double maxDist, std::vector<std::vector<std::size_t>> & clusters, int minClusterSize = 0) {
+
+      if(minClusterSize < 0) minClusterSize = 0;
+
+      clusters.clear();
+
+      grid_t<P> grid(data, maxDist);
+
+      std::vector<bool> isTaken(data.size(), false);
+
+      for(std::size_t i=0; i<data.size(); ++i) {
+
+        if(!isTaken[i]) {
+
+          isTaken[i] = true;
+
+          std::vector<std::size_t> tmpCluster;
+
+          tmpCluster.push_back(i);
+
+          for(std::size_t j=0; j<tmpCluster.size(); ++j) {
+
+            std::size_t first = tmpCluster.size();
+
+            grid.neighbors(tmpCluster[j], maxDist, tmpCluster, [&isTaken](std::size_t k) { return !isTaken[k]; });
+
+            // la versione generica aggiunge i vicini in ordine di indice
+            std::sort(tmpCluster.begin() + (std::ptrdiff_t)first, tmpCluster.end());
+
+            for(std::size_t k=first; k<tmpCluster.size(); ++k)
+              isTaken[tmpCluster[k]] = true;
+
+          }
+
+          if(tmpCluster.size() >= (std::size_t) minClusterSize)
+            clusters.push_back(tmpCluster);
+
+        }
+
+      }
+
+    }
+
+    //*****************************************************************************
     // connectedComponentsMedianFirstNN
     //*****************************************************************************
     // Cluster using the median first nearest-neighbor distance as threshold.
@@ -667,6 +940,22 @@ namespace cvl {
       double maxDist = NNDistance * factor;
 
       connectedComponents(data, maxDist, clusters, minClusterSize, op);
+
+    }
+
+    //*****************************************************************************
+    // connectedComponentsMedianFirstNN
+    //*****************************************************************************
+    // Overload for 2D points with the Euclidean distance (see the overloads of
+    // medianFirstNNDistance and connectedComponents).
+    template <typename P>
+    void connectedComponentsMedianFirstNN(const std::vector<cv::Point_<P>> & data, std::vector<std::vector<std::size_t>> & clusters, double factor = 1.0, int minClusterSize = 0) {
+
+      double NNDistance = medianFirstNNDistance(data);
+
+      double maxDist = NNDistance * factor;
+
+      connectedComponents(data, maxDist, clusters, minClusterSize);
 
     }
 
@@ -725,10 +1014,10 @@ namespace cvl {
         int temp = n % 16;
 
         if(temp < 10) {
-          hexaDeciNum[i] = temp + 48;
+          hexaDeciNum[i] = (char)(temp + 48);
           i++;
         } else {
-          hexaDeciNum[i] = temp + 55;
+          hexaDeciNum[i] = (char)(temp + 55);
           i++;
         }
 

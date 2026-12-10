@@ -157,6 +157,82 @@ static void test_clustering() {
 }
 
 //****************************************************************************/
+// clustering: the grid overloads for 2D points must give exactly the clusters
+// of the generic brute-force version (same clusters, same order)
+//****************************************************************************/
+static void test_clustering_grid() {
+  using namespace cvl::utils;
+  cv::RNG rng(3);
+  for(int kind=0; kind<6; ++kind) {
+    std::vector<cv::Point2d> pts;
+    for(int i=0; i<200; ++i) {
+      switch(kind) {
+        case 0:  pts.push_back(cv::Point2d(rng.uniform(0., 1000.), rng.uniform(0., 1000.))); break;
+        case 1:  pts.push_back(cv::Point2d(rng.uniform(0, 20), rng.uniform(0, 20))); break;    // duplicates, equal distances
+        case 2:  pts.push_back(cv::Point2d(rng.uniform(0., 1000.), 5)); break;                 // collinear
+        case 3:  pts.push_back(cv::Point2d(7, 7)); break;                                      // all coincident
+        case 4:  pts.push_back(cv::Point2d(rng.gaussian(3) + (i%5)*200, rng.gaussian(3) + (i%3)*150)); break;
+        default: pts.push_back(cv::Point2d(i%17, std::floor(i/17.0))); break;                                // lattice
+      }
+    }
+    double brute = medianFirstNNDistance(pts, defaultDistanceOp);
+    CHECK(medianFirstNNDistance(pts) == brute);
+    for(double factor : {0.0, 1.0, 1.5, 50.0, -1.0, (double)INFINITY}) {
+      std::vector<std::vector<size_t>> a, b;
+      connectedComponents(pts, brute*factor, a, 2, defaultDistanceOp);
+      connectedComponents(pts, brute*factor, b, 2);
+      CHECK(a == b);
+    }
+  }
+  // degenerate sets
+  std::vector<cv::Point2d> none, one(1, cv::Point2d(3, 4));
+  std::vector<std::vector<size_t>> clusters;
+  connectedComponents(none, 1.0, clusters);
+  CHECK(clusters.empty());
+  CHECK(medianFirstNNDistance(one) == FLT_MAX);
+  connectedComponentsMedianFirstNN(one, clusters);
+  CHECK(clusters.size() == 1 && clusters[0].size() == 1 && clusters[0][0] == 0);
+}
+
+//****************************************************************************/
+// labeling: order of the pixels, merge of two arms, minimum mass, offset
+//****************************************************************************/
+static void test_labeling_details() {
+  // a "U" (two arms joined by the last row) and a single pixel
+  cv::Mat bin = cv::Mat::zeros(6, 8, CV_8UC1);
+  for(int y=1; y<=4; ++y) { bin.at<uchar>(y,1) = 255; bin.at<uchar>(y,3) = 255; }
+  bin.at<uchar>(4,2) = 255;
+  bin.at<uchar>(2,6) = 255;
+  cv::Mat gray(6, 8, CV_8UC1);
+  for(int y=0; y<6; ++y) for(int x=0; x<8; ++x) gray.at<uchar>(y,x) = (uchar)(10*y + x);
+  cvl::blobs_t blobs;
+  cvl::labeling::get(bin, cvl::labeling::NEAREST_NEIGHBOURS, 1, blobs, gray);
+  CHECK(blobs.size() == 2);
+  size_t u = (blobs[0].size() == 9) ? 0 : 1;
+  CHECK(blobs[u].size() == 9 && blobs[1-u].size() == 1);
+  // the pixels of a blob are listed row by row, with the intensity of the original
+  bool ordered = true, intensity = true;
+  for(size_t i=0; i<blobs[u].pixels.size(); ++i) {
+    const cv::Point3i & p = blobs[u].pixels[i];
+    if(i > 0) { const cv::Point3i & q = blobs[u].pixels[i-1]; if(!(q.y < p.y || (q.y == p.y && q.x < p.x))) ordered = false; }
+    if(p.z != 10*p.y + p.x) intensity = false;
+  }
+  CHECK(ordered && intensity);
+  CHECK(blobs[u].pixels[0] == cv::Point3i(1, 1, 11) && blobs[u].pixels[8] == cv::Point3i(3, 4, 43));
+  // minimum mass: the single pixel is dropped; with 0 no empty blob is returned
+  cvl::labeling::get(bin, cvl::labeling::NEAREST_NEIGHBOURS, 2, blobs, gray);
+  CHECK(blobs.size() == 1 && blobs[0].size() == 9);
+  cvl::labeling::get(bin, cvl::labeling::NEAREST_NEIGHBOURS, 0, blobs, gray);
+  CHECK(blobs.size() == 2 && blobs[0].size() > 0 && blobs[1].size() > 0);
+  // nothing to label
+  cvl::labeling::get(cv::Mat::zeros(6, 8, CV_8UC1), cvl::labeling::NEXT_NEAREST_NEIGHBOURS, 1, blobs, gray);
+  CHECK(blobs.size() == 0);
+  // offset: the mask is a crop of the original
+  cvl::labeling::get(bin(cv::Rect(5, 1, 3, 3)), cvl::labeling::NEAREST_NEIGHBOURS, 1, blobs, gray, cv::Point(5, 1));
+  CHECK(blobs.size() == 1 && blobs[0].pixels[0] == cv::Point3i(6, 2, 26));
+}
+
+//****************************************************************************/
 // convert: 16 -> 8 modes
 //****************************************************************************/
 static void test_convert() {
@@ -233,7 +309,7 @@ static void test_deflickering() {
   int expected[5] = {100, 100, 102, 97, 97};
   auto allEqual = [&expected](const std::vector<cv::Mat> & out) {
     for(int j=0; j<5; ++j) {
-      double mn, mx; cv::minMaxLoc(out[j], &mn, &mx);
+      double mn, mx; cv::minMaxLoc(out[(size_t)j], &mn, &mx);
       if(mn != expected[j] || mx != expected[j]) return false;
     }
     return true;
@@ -754,7 +830,7 @@ static void test_values_chessboard() {
       int c = (int)std::lround((p.x - 79.5f) / sq), r = (int)std::lround((p.y - 79.5f) / sq);
       if(c < 0 || c >= 7 || r < 0 || r >= 5) return false;
       if(std::fabs(p.x - (79.5f + sq*c)) > tol || std::fabs(p.y - (79.5f + sq*r)) > tol) return false;
-      hits[r*7 + c]++;
+      hits[(size_t)r*7 + (size_t)c]++;
     }
     for(int v : hits) if(v != 1) return false;
     return true;
@@ -903,6 +979,8 @@ int main() {
   test_threshold();
   test_blobsplitting();
   test_clustering();
+  test_clustering_grid();
+  test_labeling_details();
   test_convert();
   test_contours();
   test_baricenter();

@@ -81,14 +81,14 @@ namespace cvl::threshold {
       }
 
       // Calcola il numero totale di pixel da considerare
-      int pixelsToConsider = totalPixels - histogram[excludeValue];
+      int pixelsToConsider = totalPixels - histogram[(size_t)excludeValue];
 
       // Somma totale dei pixel
       double sum = 0;
 
       for(int i=0; i<256; i++) {
         if(i!=excludeValue) {
-          sum += i * histogram[i];
+          sum += i * histogram[(size_t)i];
         }
       }
 
@@ -107,7 +107,7 @@ namespace cvl::threshold {
         if(i != excludeValue) {
 
           // Peso della classe background
-          wB += histogram[i];
+          wB += histogram[(size_t)i];
 
           if(wB == 0) continue;
 
@@ -116,7 +116,7 @@ namespace cvl::threshold {
 
           if(wF == 0) break;
 
-          sumB += (double)(i * histogram[i]);
+          sumB += (double)(i * histogram[(size_t)i]);
 
           // Media della classe background
           double mB = sumB / wB;
@@ -208,13 +208,13 @@ namespace cvl::threshold {
       cv::Mat histo;
       cvl::histogram8bit(src, histo, mask);
 
-      int medianPixel = std::round(countNonZero * 0.5);
+      int medianPixel = (int)std::round(countNonZero * 0.5);
 
       int comulativePixel = 0;
 
       for(int color=0; color<256; ++color) {
 
-        comulativePixel += histo.at<float>(color);
+        comulativePixel += (int)histo.at<float>(color);
 
         if(comulativePixel >= medianPixel) return color;
 
@@ -257,7 +257,7 @@ namespace cvl::threshold {
 
       }
 
-      _percentile = std::round((countNonZero / 100.0) * _percentile);
+      _percentile = (float)std::round((countNonZero / 100.0) * _percentile);
 
       cv::Mat histo;
       cvl::histogram8bit(src, histo, mask);
@@ -266,7 +266,7 @@ namespace cvl::threshold {
 
       for(int color=0; color<256; ++color) {
 
-        comulativePixel += histo.at<float>(color);
+        comulativePixel += (int)histo.at<float>(color);
 
         if(comulativePixel >= _percentile) return color;
 
@@ -419,7 +419,7 @@ namespace cvl::threshold {
 
     utils::checkMask(src, mask, "cvl::threshold::percentile()");
 
-    double threshold = utils::percentile(src, percentile, mask, valueToSkip);
+    double threshold = utils::percentile(src, (float)percentile, mask, valueToSkip);
 
     if(dst.empty()) {
       dst = cv::Mat(src.size(), CV_8UC1);
@@ -461,7 +461,7 @@ namespace cvl::threshold {
     }
 
     if(algo.compare("ADAPTIVE") == 0) {
-      return adaptive(src, dst, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY, param1, param2, mask);
+      return adaptive(src, dst, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY, (int)param1, param2, mask);
     }
 
     cvl::log::error("cvl::threshold::get() error: unknown threshold type '%s'\n"

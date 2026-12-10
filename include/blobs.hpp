@@ -72,7 +72,7 @@ namespace cvl {
     // erase
     //*****************************************************************************
     // Remove blob at the given index.
-    void erase(size_t index) { blobs.erase(blobs.begin() + index); }
+    void erase(size_t index) { blobs.erase(blobs.begin() + (std::ptrdiff_t)index); }
 
     //*****************************************************************************
     // add
@@ -108,7 +108,7 @@ namespace cvl {
     // insert
     //*****************************************************************************
     // Insert a blob at the given index.
-    void insert(size_t index, const cvl::blob_t & blob) { blobs.insert(blobs.begin() + index, blob); }
+    void insert(size_t index, const cvl::blob_t & blob) { blobs.insert(blobs.begin() + (std::ptrdiff_t)index, blob); }
 
     //*****************************************************************************
     // begin
@@ -215,7 +215,7 @@ namespace cvl {
         cvl::log::error("cvl::blobs_t::drawBaricenters() error: the destination image must be a three channel image\n");
 
       for(size_t i=0; i<blobs.size(); ++i) {
-        cv::Point2i coord = cv::Point2i(blobs[i].baricenter.x * scaleFactor, blobs[i].baricenter.y * scaleFactor);
+        cv::Point2i coord = cv::Point2i((int)(blobs[i].baricenter.x * scaleFactor), (int)(blobs[i].baricenter.y * scaleFactor));
         if(coord.x < 0 || coord.x >= dst.cols) continue;
         if(coord.y < 0 || coord.y >= dst.rows) continue;
         dst.at<cv::Vec3b>(coord.y, coord.x) = color;

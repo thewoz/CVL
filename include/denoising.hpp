@@ -163,7 +163,7 @@ namespace cvl::denoising {
   // Remove low-light noise using a median threshold and Gaussian blur.
   inline void lowlightFilter(cv::Mat & src, double factor = 2.0) {
 
-    int median = utils::median(src) * factor;
+    int median = (int)(utils::median(src) * factor);
 
     // zero every pixel at or below the threshold (vectorized)
     cv::threshold(src, src, median, 0, cv::THRESH_TOZERO);
@@ -208,7 +208,7 @@ namespace cvl::denoising {
         unsigned int iDeMatGood = 0;
         unsigned int iDeMat = 0;
 
-        memset(denoiseMatrix, 0, (size_t)kernel_size * kernel_size * sizeof(uchar));
+        memset(denoiseMatrix, 0, (size_t)kernel_size * (size_t)kernel_size * sizeof(uchar));
 
         for(; hDeMat < hDeMatTo; ++hDeMat) {
           const uchar * srcRow = src.ptr<uchar>(hDeMat);
@@ -260,7 +260,7 @@ namespace cvl::denoising {
   // Dispatch denoising by name (GAUSSIAN, MEDIAN, MORPHOLOGY, LOWLIGHTFILTER, STARFLAG).
   inline void get(cv::Mat & src, const std::string & algo, double param = 3, int time = 1) {
 
-    int size = param;
+    int size = (int)param;
 
     if(size % 2 == 0) size++;
 
@@ -290,7 +290,7 @@ namespace cvl::denoising {
 
     if(algo.compare("STARFLAG") == 0) {
 
-      std::vector<uchar> denoiseMatrix((size_t)size * size);
+      std::vector<uchar> denoiseMatrix((size_t)size * (size_t)size);
 
       cv::Mat workImage = cv::Mat(src.size(), CV_8UC1);
 

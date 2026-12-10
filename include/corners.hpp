@@ -93,9 +93,9 @@ namespace cvl {
       coord.x = arguments.get<double>(1);
       coord.y = arguments.get<double>(2);
 
-      if((int)coords.size()<=frame) coords.resize(frame+1);
+      if((int)coords.size()<=frame) coords.resize((size_t)frame+1);
 
-      coords[frame].push_back(coord);
+      coords[(size_t)frame].push_back(coord);
 
     }
 

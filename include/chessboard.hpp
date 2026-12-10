@@ -148,12 +148,12 @@ namespace cvl::chessboard {
   // Save detected corners to a stream in a simple text format.
   inline void saveCorners(FILE * output, const std::string & file, const std::vector<cv::Point2f> & corners, const cv::Size & boardSize) {
 
-    size_t cols = boardSize.width;
+    size_t cols = (size_t)boardSize.width;
 
     // Salvo le coordinate dei corners
     for(size_t i=0; i<corners.size(); ++i) {
 
-      size_t y = int(i/cols);
+      size_t y = i / cols;
       size_t x = i - (y * cols);
 
       fprintf(output, "%s %zu %zu 0 %.8f %.8f\n", (cvl::io::subdirName(file) + "_" + cvl::io::basename(file)).c_str(), x, y, corners[i].x, corners[i].y);
@@ -189,9 +189,9 @@ namespace cvl {
     // Scale all object points by a constant factor.
     void scale(double factor) {
 
-      for(int i=0; i<(int)objectPoints.size(); ++i) {
+      for(size_t i=0; i<objectPoints.size(); ++i) {
 
-        for(int j=0; j<(int)objectPoints[i].size(); ++j) {
+        for(size_t j=0; j<objectPoints[i].size(); ++j) {
 
           objectPoints[i][j].x *= factor;
           objectPoints[i][j].y *= factor;

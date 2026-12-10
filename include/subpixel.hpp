@@ -210,8 +210,8 @@ namespace cvl::subpixel {
       const cv::Size size(diag,diag);
       const int num = int(0.5001*CV_PI/parameters.resolution); // numero di rotazioni che lui fa
 
-      rotated_images.resize(num_scales);
-      feature_maps.resize(num_scales);
+      rotated_images.resize((size_t)num_scales);
+      feature_maps.resize((size_t)num_scales);
 
       parallel_for_(cv::Range(parameters.min_scale,parameters.max_scale+1),[&](const cv::Range& range){
         for(int scale=range.start;scale < range.end;++scale) {
@@ -225,7 +225,7 @@ namespace cvl::subpixel {
           cv::UMat rotated,filtered_h,filtered_v;
           // il vettore images è composto per la prima metà di immagini convolute orizzontalmente, e la seconda metà verticalmente
           cv::boxFilter(gray_image,images[0],-1,cv::Size(scale_size,scale_size2)); // m*n box filter (orizzontale)
-          cv::boxFilter(gray_image,images[num],-1,cv::Size(scale_size2,scale_size)); // n*m box filter (verticale)
+          cv::boxFilter(gray_image,images[(size_t)num],-1,cv::Size(scale_size2,scale_size)); // n*m box filter (verticale)
 
           //forse le ultime due rotazioni sono ridondanti, quindi num può essere anche 0 (inteso che ruota solo una volta)
           for(int i=1;i<num;++i) {
@@ -235,23 +235,23 @@ namespace cvl::subpixel {
             cv::boxFilter(rotated,filtered_v,-1,cv::Size(scale_size2,scale_size));
 
             // rotate filtered images back
-            rotate(angle,filtered_h,gray_image.size(),images[i]);
-            rotate(angle,filtered_v,gray_image.size(),images[i+num]);
+            rotate(angle,filtered_h,gray_image.size(),images[(size_t)i]);
+            rotate(angle,filtered_v,gray_image.size(),images[(size_t)i+(size_t)num]);
           }
-          cv::merge(images,rotated_images[scale_id]);
+          cv::merge(images,rotated_images[(size_t)scale_id]);
 
           // calc feature map
           // i channels di rotated images contengono i vari angoli, e la prima metà sono le convoluzioni orizzontali e seconda verticali
-          calcFeatureMap(rotated_images[scale_id],feature_maps[scale_id]);
+          calcFeatureMap(rotated_images[(size_t)scale_id],feature_maps[(size_t)scale_id]);
 
           // filter feature map to improve impulse responses
           if(parameters.filter) {
             cv::Mat high,low;
-            cv::boxFilter(feature_maps[scale_id],low,-1,cv::Size(scale_size,scale_size));
+            cv::boxFilter(feature_maps[(size_t)scale_id],low,-1,cv::Size(scale_size,scale_size));
             int scale2 = int((scale_size/6))*2+1;
-            cv::boxFilter(feature_maps[scale_id],high,-1,cv::Size(scale2,scale2));
+            cv::boxFilter(feature_maps[(size_t)scale_id],high,-1,cv::Size(scale2,scale2));
 
-            feature_maps[scale_id] = high-0.8*low;
+            feature_maps[(size_t)scale_id] = high-0.8*low;
           }
         }
       });
@@ -275,7 +275,7 @@ namespace cvl::subpixel {
       const float l1 = float(std::log(x+1e-6));
       const float l2 = float(std::log(x_r+1e-6));
       float delta = l2-l1-l1+l0;
-      if(!delta) // this happens if all values are identical
+      if(delta == 0) // this happens if all values are identical
         return 0;
       delta = (l0-l2)/(delta+delta);
       return delta;
@@ -319,7 +319,7 @@ namespace cvl::subpixel {
         float window_size4 = 0.25F*window_size;
         int window_size2i = cvRound(window_size2);
 
-        const cv::Mat &feature_map = feature_maps[scale-parameters.min_scale];
+        const cv::Mat &feature_map = feature_maps[(size_t)(scale-parameters.min_scale)];
         int y = ((feature_map.rows)/window_size)-2;
         int x = ((feature_map.cols)/window_size)-2;
         for(int row=1;row<y;++row) {
@@ -344,7 +344,7 @@ namespace cvl::subpixel {
               int scale2= scale-1;
               //parameters.min_scale;
               for(;scale2>=parameters.min_scale;--scale2) {
-                cv::minMaxLoc(feature_maps[scale2-parameters.min_scale](rect),NULL,&max2,NULL,NULL);
+                cv::minMaxLoc(feature_maps[(size_t)(scale2-parameters.min_scale)](rect),NULL,&max2,NULL,NULL);
                 if(max2 > max)
                   break;
               }
@@ -433,7 +433,7 @@ namespace cvl::subpixel {
           int scale_id = pt_iter->octave - parameters.min_scale;
           if(scale_id>= int(rotated_images.size()) ||scale_id < 0)
             CV_Error(cv::Error::StsBadArg,"no rotated image for requested keypoint octave");
-          const cv::Mat &s_rotated_images = rotated_images[scale_id];
+          const cv::Mat &s_rotated_images = rotated_images[(size_t)scale_id];
 
           float x2 = pt_iter->pt.x*scale;
           float y2 = pt_iter->pt.y*scale;
@@ -447,7 +447,7 @@ namespace cvl::subpixel {
           pimages2 = s_rotated_images.ptr<unsigned char>(row,col+1);
           pimages3 = s_rotated_images.ptr<unsigned char>(row+1,col);
           pimages4 = s_rotated_images.ptr<unsigned char>(row+1,col+1);
-          std::vector<float> &angles_i = angles[id];
+          std::vector<float> &angles_i = angles[(size_t)id];
 
           //calc rating
           val1 = a**(pimages1+channels_1)+b**(pimages2+channels_1)+
@@ -558,11 +558,7 @@ namespace cvl::subpixel {
       // Imposto i parametri specifici per le scacchiere direttamente sulla
       // "parameters" globale, letta da detectImpl/findKeyPoints/calcAngles.
       parameters.branches = 2;                     // this is always the case for chessboard corners
-      // NOTA: valore incerto. In origine veniva impostato strength = 150 (ma su una
-      //       struct locale mai usata, quindi di fatto valeva il 40 di default).
-      //       Per preservare il comportamento storico uso 40; è possibile che
-      //       l'intento fosse 150 -> da verificare sui dati reali.
-      parameters.strength = 40;                    // minimal threshold (forse 150? vedi nota sopra)
+      parameters.strength = 40;                    // minimal threshold
       parameters.resolution = float(CV_PI*0.25);   // this gives the best results taking interpolation into account
       parameters.filter = 1;
 
@@ -579,7 +575,7 @@ namespace cvl::subpixel {
 
       std::partial_sort(keypoints_temp.begin(),keypoints_temp.begin()+max_seeds,
               keypoints_temp.end(),sortKeyPoint);
-      keypoints_temp.resize(max_seeds);
+      keypoints_temp.resize((size_t)max_seeds);
       std::vector<std::vector<float> > angles_temp  = calcAngles(rotated_images,keypoints_temp);
 
       // filter out keypoints which are not symmetric
@@ -657,8 +653,8 @@ namespace cvl::subpixel {
         // angolo in alto a sinistra della ROI centrata sul corner
         int halfRoi = roiSize / 2;
 
-        int x = corner.x - halfRoi;
-        int y = corner.y - halfRoi;
+        int x = (int)(corner.x - halfRoi);
+        int y = (int)(corner.y - halfRoi);
 
         cv::Rect roi(x, y, roiSize, roiSize);
         fitRectangleInImage(image, roi);
@@ -669,8 +665,8 @@ namespace cvl::subpixel {
         // il detector ritorna (0,0) quando fallisce: in quel caso
         // conservo la stima originale invece di azzerare il corner
         if(refined.x != 0 || refined.y != 0) {
-          corner.x = refined.x + roi.x; // mi riporto nel sistema di riferimento di image
-          corner.y = refined.y + roi.y;
+          corner.x = (float)(refined.x + roi.x); // mi riporto nel sistema di riferimento di image
+          corner.y = (float)(refined.y + roi.y);
         }
 
       }

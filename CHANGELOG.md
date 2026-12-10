@@ -1,5 +1,38 @@
 # Changelog
 
+## v4.1.1 — 2026-12-10
+
+Changes since v4.1. No change to the public API: the results are the same,
+`labeling` and `clustering` are faster, and the library now builds without
+warnings also with `-Wconversion`.
+
+### Changed
+
+- **`labeling::get()`** finds the connected components with
+  `cv::connectedComponents` instead of the hand-written union-find. Blobs,
+  order of the blobs and order of the pixels inside each blob are the same as
+  before (checked on 145 random scenes); it takes about half the time.
+- **`clustering::NN()`** looks for the neighbors of each blob on a uniform
+  spatial grid instead of comparing every pair of blobs. Same clusters in the
+  same order; about 8 times faster with 1000 blobs, 180 times with 20000.
+- **`utils`**: `grid_t`, and overloads of `medianFirstNNDistance()`,
+  `connectedComponents()` and `connectedComponentsMedianFirstNN()` for vectors
+  of 2D points with the Euclidean distance, built on the grid. The generic
+  versions with a custom distance are unchanged.
+- **`-Wconversion`**: every implicit conversion that can lose information is
+  now an explicit cast (about 160 places). `make test` and `make test_asan`
+  compile with `-Wconversion`, so a new one shows up as a warning.
+- **Tests**: 295 checks (they were 242).
+- `subpixel`: the minimal strength of the "new" detector is settled at 40, the
+  value it has always used; the note about a possible 150 is removed.
+
+### Fixed
+
+- `labeling::get()` with a minimum mass of 0 returned empty blobs together
+  with the real ones.
+- `threshold` in `"MEDIAN"` and `"PERCENTILE"` mode accumulated the histogram
+  through a `float`: the count is now exact also above 16 million pixels.
+
 ## v4.1 — 2026-12-10
 
 Changes since v4.0. CVL moves from OpenCV 4 to **OpenCV 5** (developed and

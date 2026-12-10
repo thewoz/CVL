@@ -51,7 +51,14 @@ namespace cvl::clustering {
 
     std::vector<std::vector<size_t>> clustersIndex;
 
-    cvl::utils::connectedComponentsMedianFirstNN(blobs, clustersIndex, factor, /*minClusterSize=*/0, distanceOp);
+    // sui soli baricentri la ricerca dei vicini passa da una griglia spaziale,
+    // invece di confrontare ogni coppia di blob
+    std::vector<cv::Point2d> baricenters(blobs.size());
+
+    for(size_t i=0; i<blobs.size(); ++i)
+      baricenters[i] = blobs[i].baricenter;
+
+    cvl::utils::connectedComponentsMedianFirstNN(baricenters, clustersIndex, factor);
 
     clusters.resize(clustersIndex.size());
 

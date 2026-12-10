@@ -74,37 +74,37 @@ namespace cvl::enhance {
         cv::calcHist(&image, 1, 0, cv::Mat(), hist, 1, &histSize, &histRange, true, false);
 
         // calculate cumulative distribution from the histogram
-        std::vector<float> accumulator(histSize);
+        std::vector<float> accumulator((size_t)histSize);
         accumulator[0] = hist.at<float>(0);
 
         for(int i = 1; i < histSize; i++)
-          accumulator[i] = accumulator[i - 1] + hist.at<float>(i);
+          accumulator[(size_t)i] = accumulator[(size_t)i - 1] + hist.at<float>(i);
 
         // locate points that cuts at required value
         float maximum = accumulator.back();
-        clipHistPercent *= (maximum / 100.0); //make percent as absolute
-        clipHistPercent /= 2.0; // left and right wings
+        clipHistPercent = (float)(clipHistPercent * (maximum / 100.0)); //make percent as absolute
+        clipHistPercent = (float)(clipHistPercent / 2.0); // left and right wings
 
         // locate left cut (clamped: su istogrammi degeneri il while usciva dall'array)
         int lo = 0;
-        while(lo < histSize - 1 && accumulator[lo] < clipHistPercent)
+        while(lo < histSize - 1 && accumulator[(size_t)lo] < clipHistPercent)
           lo++;
         minimo = lo;
 
         // locate right cut
         int hi = histSize - 1;
-        while(hi > lo && accumulator[hi] >= (maximum - clipHistPercent))
+        while(hi > lo && accumulator[(size_t)hi] >= (maximum - clipHistPercent))
           hi--;
         massimo = hi;
 
       }
 
       // current range (almeno 1 per evitare la divisione per zero su immagini piatte)
-      float inputRange = massimo - minimo;
+      float inputRange = (float)(massimo - minimo);
       if(inputRange <= 0) inputRange = 1;
 
       alpha = (histSize - 1) / inputRange; // alpha expands current range to histsize range
-      beta = -minimo * alpha;              // beta shifts current range so that minGray will go to 0
+      beta = (float)(-minimo * alpha);              // beta shifts current range so that minGray will go to 0
 
     }
 
@@ -334,11 +334,11 @@ namespace cvl::enhance {
     }
 
     if(algo.compare("UNSHARPMASK") == 0) {
-      return unsharpMask(src, param1, param2, param3, param4);
+      return unsharpMask(src, (int)param1, param2, param3, param4);
     }
 
     if(algo.compare("CONTRAST") == 0) {
-      return contrast(src, param1, param2);
+      return contrast(src, (float)param1, (float)param2);
     }
 
     if(algo.compare("GAMMA") == 0) {
@@ -346,7 +346,7 @@ namespace cvl::enhance {
     }
 
     if(algo.compare("AUTO_CONTRAST") == 0) {
-      return autoContrast(src, param1);
+      return autoContrast(src, (float)param1);
     }
 
     if(algo.compare("EQUALIZE_HISTOGRAM") == 0) {
@@ -354,7 +354,7 @@ namespace cvl::enhance {
     }
 
     if(algo.compare("CLAHE") == 0) {
-      return clahe(src, param1, cv::Size(param2, param3));
+      return clahe(src, (float)param1, cv::Size((int)param2, (int)param3));
     }
 
     cvl::log::error("cvl::enhance::get() error: unknown enhance type '%s'\n"
@@ -374,11 +374,11 @@ namespace cvl::enhance {
     }
 
     if(algo.compare("UNSHARPMASK") == 0) {
-      return unsharpMask(src, param1, param2, param3, param4);
+      return unsharpMask(src, (int)param1, param2, param3, param4);
     }
 
     if(algo.compare("CONTRAST") == 0) {
-      return contrast(src, param1, param2);
+      return contrast(src, (float)param1, (float)param2);
     }
 
     if(algo.compare("GAMMA") == 0) {
@@ -386,7 +386,7 @@ namespace cvl::enhance {
     }
 
     if(algo.compare("AUTO_CONTRAST") == 0) {
-      return autoContrast(src, param1);
+      return autoContrast(src, (float)param1);
     }
 
     if(algo.compare("EQUALIZE_HISTOGRAM") == 0) {
@@ -394,7 +394,7 @@ namespace cvl::enhance {
     }
 
     if(algo.compare("CLAHE") == 0) {
-      return clahe(src, param1, cv::Size(param2, param3));
+      return clahe(src, (float)param1, cv::Size((int)param2, (int)param3));
     }
 
     cvl::log::error("cvl::enhance::get() error: unknown enhance type '%s'\n"

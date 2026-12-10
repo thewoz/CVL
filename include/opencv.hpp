@@ -328,7 +328,7 @@ namespace cvl {
     cv::Point2f rotCenter(textImg.cols / 2.0f, textImg.rows / 2.0f);
     cv::Mat rotMat = cv::getRotationMatrix2D(rotCenter, correctedAngle, 1.0);
 
-    cv::Rect2f bbox = cv::RotatedRect(cv::Point2f(), textImg.size(), correctedAngle).boundingRect2f();
+    cv::Rect2f bbox = cv::RotatedRect(cv::Point2f(), textImg.size(), (float)correctedAngle).boundingRect2f();
 
     rotMat.at<double>(0, 2) += bbox.width / 2.0 - textImg.cols / 2.0;
     rotMat.at<double>(1, 2) += bbox.height / 2.0 - textImg.rows / 2.0;
@@ -397,11 +397,11 @@ namespace cvl {
       return;
     }
 
-    p1.x = p1.x + dir.x * cutFromP1;
-    p1.y = p1.y + dir.y * cutFromP1;
+    p1.x = (int)(p1.x + dir.x * cutFromP1);
+    p1.y = (int)(p1.y + dir.y * cutFromP1);
 
-    p2.x = p2.x - dir.x * cutFromP2;
-    p2.y = p2.y - dir.y * cutFromP2;
+    p2.x = (int)(p2.x - dir.x * cutFromP2);
+    p2.y = (int)(p2.y - dir.y * cutFromP2);
 
   }
 
@@ -421,10 +421,10 @@ namespace cvl {
     // il punto medio va calcolato in double: (p1+p2)*0.5 è un cv::Point e
     // arrotonderebbe il centro a coordinate intere (scaling asimmetrico)
     cv::Point2d center = (cv::Point2d(p1) + cv::Point2d(p2)) * 0.5;
-    p1.x = center.x + (p1.x - center.x) * scale;
-    p1.y = center.y + (p1.y - center.y) * scale;
-    p2.x = center.x + (p2.x - center.x) * scale;
-    p2.y = center.y + (p2.y - center.y) * scale;
+    p1.x = (int)(center.x + (p1.x - center.x) * scale);
+    p1.y = (int)(center.y + (p1.y - center.y) * scale);
+    p2.x = (int)(center.x + (p2.x - center.x) * scale);
+    p2.y = (int)(center.y + (p2.y - center.y) * scale);
   }
 
   //*****************************************************************************

@@ -138,7 +138,7 @@ namespace cvl {
         cvl::log::error("cvl::deflickering_t::deflicker() error: %zu local means provided for %d images\n", localMeans.size(), n);
       }
 
-      for(int i=0; i<n; ++i){
+      for(size_t i=0; i<(size_t)n; ++i){
         if(images[i].empty() || images[i].type() != CV_8UC1 || images[i].size() != images[0].size() ||
            localMeans[i].type() != CV_32FC1 || localMeans[i].size() != images[0].size()){
           cvl::log::error("cvl::deflickering_t::deflicker() error: the images must be non-empty CV_8UC1 images of the same size with matching CV_32F local means\n");
@@ -146,14 +146,14 @@ namespace cvl {
       }
 
       // somme cumulate delle medie locali: la media su [from, to] costa due sole operazioni
-      std::vector<cv::Mat> prefix(n + 1);
+      std::vector<cv::Mat> prefix((size_t)n + 1);
 
       prefix[0] = cv::Mat::zeros(images[0].size(), CV_32F);
 
-      for(int i=0; i<n; ++i)
+      for(size_t i=0; i<(size_t)n; ++i)
         prefix[i+1] = prefix[i] + localMeans[i];
 
-      output.resize(n);
+      output.resize((size_t)n);
 
       cv::Mat reference, corrected;
 
@@ -164,21 +164,21 @@ namespace cvl {
         getFromTo(j, n, from, to);
 
         // riferimento = media temporale delle medie locali
-        reference = (prefix[to+1] - prefix[from]) * (1.0 / (double)deflickerTime);
+        reference = (prefix[(size_t)to+1] - prefix[(size_t)from]) * (1.0 / (double)deflickerTime);
 
-        cv::Mat imageF; images[j].convertTo(imageF, CV_32F);
+        cv::Mat imageF; images[(size_t)j].convertTo(imageF, CV_32F);
 
         if(multiplicative) {
 
           // il max evita la divisione per zero nelle zone completamente nere
-          cv::divide(reference, cv::max(localMeans[j], 1.0), corrected);
+          cv::divide(reference, cv::max(localMeans[(size_t)j], 1.0), corrected);
 
           corrected = imageF.mul(corrected);
 
-        } else { corrected = imageF + (reference - localMeans[j]); }
+        } else { corrected = imageF + (reference - localMeans[(size_t)j]); }
 
         // convertTo arrotonda e satura in [0, 255]
-        corrected.convertTo(output[j], CV_8U);
+        corrected.convertTo(output[(size_t)j], CV_8U);
 
       }
 
