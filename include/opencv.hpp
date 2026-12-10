@@ -821,12 +821,12 @@ namespace cvl {
     min = 0;
     max = 65535;
 
-    for(int i=0; i<histogram.rows; ++i) {
+    for(int i=0; i<(int)histogram.total(); ++i) {
       min = i;
       if(histogram.at<float>(i) != 0) break;
     }
 
-    for(int i=histogram.rows-1; i>=0; --i) {
+    for(int i=(int)histogram.total()-1; i>=0; --i) {
       max = i;
       if(histogram.at<float>(i) != 0) break;
     }

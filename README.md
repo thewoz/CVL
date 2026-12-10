@@ -1,7 +1,7 @@
 # CVL
 
 **CVL** is a header-only C++17 **C**omputer **V**ision **L**ibrary built on top
-of OpenCV 4, for macOS and Linux.
+of OpenCV 5, for macOS and Linux.
 
 It collects the small algorithms and convenience wrappers that image-analysis
 programs keep rewriting, mostly for finding and measuring bright or dark objects
@@ -40,13 +40,13 @@ make install
 `make install` links `include/` to `/usr/local/include/cvl`, so that the headers
 can be included as `<cvl/...>`. Nothing is compiled: CVL is header-only.
 
-The only dependency is [OpenCV 4](https://opencv.org)
-(`brew install opencv` / `sudo apt install libopencv-dev`).
+The only dependency is [OpenCV 5](https://opencv.org)
+(built from source with `./scripts/openCV.sh`).
 
 To use CVL in your own program, add the OpenCV flags to your build:
 
 ```bash
-c++ -std=c++17 my_program.cpp -o my_program $(pkg-config --cflags --libs opencv4)
+c++ -std=c++17 my_program.cpp -o my_program $(pkg-config --cflags --libs opencv5)
 ```
 
 > Without `make install`, add `include/` to your include path and define

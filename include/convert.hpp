@@ -103,13 +103,13 @@ namespace cvl::convert {
 
       double target = (src.rows * src.cols) * value;
 
-      for(int i=0; i<histogram.rows; ++i) {
+      for(int i=0; i<(int)histogram.total(); ++i) {
         min = i;
         counterMin += histogram.at<float>(i);
         if(counterMin >= target) break;
       }
 
-      for(int i=histogram.rows-1; i>=0; --i) {
+      for(int i=(int)histogram.total()-1; i>=0; --i) {
         max = i;
         counterMax += histogram.at<float>(i);
         if(counterMax >= target) break;
@@ -137,7 +137,7 @@ namespace cvl::convert {
 
       int skip = 0;
 
-      for(int i=0; i<histogram.rows; ++i) {
+      for(int i=0; i<(int)histogram.total(); ++i) {
         min = i;
         if(histogram.at<float>(i) != 0) skip++;
         if(skip == 2) break;
@@ -145,7 +145,7 @@ namespace cvl::convert {
 
       skip = 0;
 
-      for(int i=histogram.rows-1; i>=0; --i) {
+      for(int i=(int)histogram.total()-1; i>=0; --i) {
         max = i;
         if(histogram.at<float>(i) != 0) skip++;
         if(skip == 2) break;

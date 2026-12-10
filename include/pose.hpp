@@ -85,14 +85,32 @@ namespace cvl::pose {
 
     cv::Mat E, F, perViewErrors;
 
-    std::vector<std::vector<cv::Point3d>> objectPoints; objectPoints.push_back(_objectPoints);
-    std::vector<std::vector<cv::Point2d>> imagePointsRight; imagePointsRight.push_back(_cornersRight);
-    std::vector<std::vector<cv::Point2d>> imagePointsLeft; imagePointsLeft.push_back(_cornersLeft);
+    // cv::stereoCalibrate vuole i punti in float (Point3f / Point2f)
+    std::vector<std::vector<cv::Point3f>> objectPoints(1);
+    std::vector<std::vector<cv::Point2f>> imagePointsRight(1);
+    std::vector<std::vector<cv::Point2f>> imagePointsLeft(1);
+
+    for(size_t i=0; i<_objectPoints.size(); ++i)
+      objectPoints[0].push_back(cv::Point3f((float)_objectPoints[i].x, (float)_objectPoints[i].y, (float)_objectPoints[i].z));
+
+    for(size_t i=0; i<_cornersRight.size(); ++i)
+      imagePointsRight[0].push_back(cv::Point2f((float)_cornersRight[i].x, (float)_cornersRight[i].y));
+
+    for(size_t i=0; i<_cornersLeft.size(); ++i)
+      imagePointsLeft[0].push_back(cv::Point2f((float)_cornersLeft[i].x, (float)_cornersLeft[i].y));
+
+    // gli intrinseci sono InputOutputArray anche con CALIB_FIX_INTRINSIC:
+    // lavoro su copie, gli argomenti del chiamante sono const
+    cv::Mat K_right = rightK.clone();
+    cv::Mat K_left  = leftK.clone();
+
+    cv::Mat D_right = cv::Mat(rightDistCoef, true);
+    cv::Mat D_left  = cv::Mat(leftDistCoef,  true);
 
     cv::stereoCalibrate(objectPoints,
                         imagePointsRight, imagePointsLeft,
-                        rightK, rightDistCoef,
-                        leftK, leftDistCoef,
+                        K_right, D_right,
+                        K_left, D_left,
                         imageSize,
                         RLeft, TLeft, E, F, perViewErrors,
                         cv::CALIB_FIX_INTRINSIC);

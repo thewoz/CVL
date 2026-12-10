@@ -7,9 +7,9 @@ LIBRARY_NAME=cvl
 CXX      ?= c++
 CXXFLAGS ?= -std=c++17 -Wall -Wextra -O2
 # -isystem: gli header OpenCV non devono generare warning nelle build -Wpedantic
-OPENCV_CFLAGS = $(shell pkg-config --cflags opencv4 | sed 's/-I/-isystem /g')
-OPENCV_LIBS   = $(shell pkg-config --libs opencv4)
-OPENCV_LIBDIR = $(shell pkg-config --variable=libdir opencv4)
+OPENCV_CFLAGS = $(shell pkg-config --cflags opencv5 | sed 's/-I/-isystem /g')
+OPENCV_LIBS   = $(shell pkg-config --libs opencv5)
+OPENCV_LIBDIR = $(shell pkg-config --variable=libdir opencv5)
 TEST_SRC = tests/test_cvl.cpp
 TEST_BIN = tests/test_cvl
 TEST_BIN_ASAN = tests/test_cvl_asan

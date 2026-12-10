@@ -81,7 +81,7 @@ namespace cvl {
     // error
     //*****************************************************************************
     // Print a message to stderr and abort the program.
-    inline void error(const char * format, ...) {
+    [[noreturn]] inline void error(const char * format, ...) {
 
       va_list ap;
       va_start(ap, format);

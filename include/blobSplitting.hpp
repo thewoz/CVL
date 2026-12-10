@@ -127,11 +127,17 @@ namespace cvl::blobsplitting {
 
       int mass = (int)blob.size();
 
-      // creo un immagine di appoggio
-      cv::Mat thrsImg = cv::Mat::zeros(blob.getImageSize(), CV_8UC1);
+      // creo un immagine di appoggio con un pixel di sfondo attorno al blob:
+      // contours::get() non considera sfondo l'esterno dell'immagine, e senza
+      // il bordo i pixel sul perimetro della roi non verrebbero mai erosi
+      cv::Size size = blob.getImageSize();
+
+      cv::Mat thrsImg = cv::Mat::zeros(size.height + 2, size.width + 2, CV_8UC1);
+
+      cv::Point offset((int)blob.offset.x - 1, (int)blob.offset.y - 1);
 
       // ci disegno il blob sopra
-      blob.drawMask(thrsImg, blob.offset);
+      blob.drawMask(thrsImg, offset);
 
       // ciclo
       for(; mass > exitMass; ) {
@@ -139,6 +145,9 @@ namespace cvl::blobsplitting {
         std::vector<cv::Point> contours;
 
         cvl::contours::get(thrsImg, cvl::contours::INTERNAL, contours);
+
+        // niente da erodere: senza questa uscita il ciclo non terminerebbe
+        if(contours.empty()) break;
 
         if(mass - (int)contours.size() >= minMass) {
 
@@ -152,7 +161,7 @@ namespace cvl::blobsplitting {
       }
 
       // rietichetto
-      cvl::labeling::get(thrsImg, labelingNeighboursType, minMass, tmpBlobs, original, blob.offset);
+      cvl::labeling::get(thrsImg, labelingNeighboursType, minMass, tmpBlobs, original, offset);
 
     }
 

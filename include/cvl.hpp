@@ -29,6 +29,12 @@
 //*****************************************************************************
 #include <opencv2/opencv.hpp>
 
+// Optional opencv_contrib modules: HAVE_OPENCV_* is defined by OpenCV
+// (opencv2/opencv_modules.hpp) for the modules it was built with.
+#ifdef HAVE_OPENCV_XIMGPROC
+  #include <opencv2/ximgproc.hpp>
+#endif
+
 #ifdef _DEBUG_CVL_LIBS_
 
   #include "utils.hpp"

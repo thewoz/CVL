@@ -114,16 +114,22 @@ namespace cvl::denoising {
   // Apply bilateral filtering.
   inline void bilateralFilter(cv::Mat & src, int diameter = 11, double sigmaColor = 21,  double sigmaSpace = 7) {
 
-    cv::bilateralFilter(src, src, diameter, sigmaColor, sigmaSpace);
+    // cv::bilateralFilter non lavora in-place
+    cv::Mat dst;
+
+    cv::bilateralFilter(src, dst, diameter, sigmaColor, sigmaSpace);
+
+    src = dst;
 
   }
 
-#ifdef __OPENCV_XIMGPROC_HPP__
+#ifdef HAVE_OPENCV_XIMGPROC
 
   //*****************************************************************************
   // anisotropic
   //*****************************************************************************
   // Apply anisotropic diffusion filtering (ximgproc).
+  // Available only if OpenCV was built with the opencv_contrib ximgproc module.
   inline void anisotropic(cv::Mat & src, double amount, double sensitivity) {
 
     bool mode = false;
