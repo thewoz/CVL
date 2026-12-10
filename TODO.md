@@ -16,11 +16,12 @@ tenuti di proposito fuori dal README.
 ## Media
 
 - **Test mancanti** (dettagli e motivazioni in `tests/README.md`):
-  - Trasformare le aree coperte solo da smoke test (`enhance`, `denoising`,
-    `subpixel "new"`) in test a oracolo, con output di riferimento verificati a mano.
+  - `enhance` e `denoising` sono ora bloccati da valori di regressione (somme
+    dei pixel uguali con OpenCV 4.15 e 5.1), non da output di riferimento
+    verificati a mano; `subpixel "new"` resta coperto solo da smoke test.
   - Aggiungere `tests/data/` con un'immagine reale di scacchiera e i corner
-    attesi, per coprire da capo a fondo `chessboard::get` e le funzioni stereo
-    `pose::*`.
+    attesi: `chessboard::get` e le funzioni stereo `pose::*` sono verificate
+    solo su dati sintetici con risposta nota.
   - Death test basati su `fork` per i percorsi di `log::error()`, compresi i
     controlli aggiunti nella revisione del 2026-07-16: numero di immagini e di
     medie locali nel deflickering, validazione della maschera in `threshold::*`,

@@ -23,6 +23,24 @@ which is *not* the same as "every algorithm is numerically correct". The
 property/smoke areas are the ones most worth strengthening with real
 ground-truth data later.
 
+## Value regression blocks
+
+The `test_values_*` functions run the library on one deterministic synthetic
+scene (`makeScene()`: a ramp with noise, two touching bright circles, a bright
+rectangle and a dark circle) and compare the results with known numbers:
+thresholds, pixel sums, blob masses, baricenters, poses. The expected values
+were obtained once and are **the same with OpenCV 4.15 and OpenCV 5.1**, so
+they are a regression lock rather than a proof of correctness: integer-exact
+operations are compared exactly, the ones that go through floating point
+filters with a relative tolerance of 0.2% (`near()`), so that a different SIMD
+path does not break the suite while a real change of behaviour does. Where the
+answer is known analytically (pose ground truth, chessboard corner positions,
+the erosion of two bridged squares, lossless I/O round trips) the test checks
+against that instead.
+
+They exist because of the OpenCV 5 port: `cv::calcHist` changed the shape of
+its 1D result and only one check of the old suite noticed.
+
 ## Coverage by module
 
 | Module / function | Kind | What is actually checked |
@@ -41,35 +59,39 @@ ground-truth data later.
 | `opencv`: `minEnclosureRoi`, `shrinkLine`, `scaleLine`, `getTopRightPoint`, `histogram8bit/16bit` | Oracle | union rect; endpoint math; **`scaleLine` guards the int-midpoint fix**; exact histogram bins and 16-bit min/max |
 | `loader_t`, `corners_t`, `chessboard_t` | Oracle | text files with known columns → exact parsed values, frame grouping |
 | `blob_t::draw*` | Oracle (property) | `drawMask` sets exactly `size()` pixels; `blobs_t::getBaricenters` returns one point |
-| `threshold::get` (all 6 algos) | Property | output has size/type of input and is strictly binary (0/255) |
-| `blobsplitting::get` (TO_WHITE, watershed, FIXED) | Property | a bridged double-square splits into 2 non-empty blobs |
-| `subpixel::get` ("old") | Property | refined corner lands within 1 px of the true saddle of a synthetic checkerboard |
+| `threshold::get` (all 6 algos) | Property + Regression | output is strictly binary; on the scene, exact threshold value and pixel sum of every algorithm, with and without mask / skipped value; `utils::otsu/moda/median/percentile` |
+| `blobsplitting::get` (TO_WHITE, watershed, FIXED, ERODE) | Property + Oracle | a bridged double-square splits into 2 non-empty blobs; FIXED gives two 7×7 squares on the baricenters; **regression: ERODE returns on a blob that fills its bounding box**; ERODE on two bridged 11×11 squares → two blobs of 53 pixels with the expected roi and baricenter |
+| `subpixel::get` ("old") | Property + Oracle | refined corner lands within 1 px of the true saddle; on a synthetic 7×5 chessboard every refined corner is within 0.05 px of its grid position |
 | `subpixel::get` ("new") | Smoke | runs without crashing, keeps the corner count |
-| `deflickering` (ADDITIVE, MULTIPLICATIVE) | Oracle | constant frames `{100,110,90,105,95}`, window 3 → exactly `{100,100,102,97,97}` in both modes, also with output == input |
+| `chessboard::get` (checkerboard "old"/"new", circles) | Oracle | synthetic 7×5 board: 35 corners, each on a distinct grid corner within 0.5 px; asymmetric 4×5 circles grid: 20 centers with the expected mean |
+| `pose::solvePnP` / `stereoCalibrate` / `recoverPose` | Oracle | synthetic stereo pair projected from a known pose: rotation and translation match the ground truth (`recoverPose`: translation direction, norm = `camDistance`); **regression: `stereoCalibrate` used to throw** |
+| `deflickering` (ADDITIVE, MULTIPLICATIVE) | Oracle + Regression | constant frames `{100,110,90,105,95}`, window 3 → exactly `{100,100,102,97,97}` in both modes, also with output == input; pixel sums on 7 frames that really differ |
+| `background` on non-constant frames, `bucket` | Regression | exact pixel sums on 7 frames with a moving blob |
 | `enhance::get` ("GAMMA") | Oracle | `gamma 2.0` maps `0/64/255` to `0/128/255` |
+| `enhance::get` (all algos), `utils::auto_alpha_beta` (8 and 16 bit) | Regression | pixel sum of every algorithm on the scene; alpha/beta from the 256 and 65536 bin histograms |
+| `denoising::get` (all algos), `blur`, `bilateralFilter` | Regression | pixel sums on the scene (exact for the rank/morphological filters); **regression: `bilateralFilter` used to throw** |
+| `convert::from16to8` (all modes), `histogram8bit/16bit` | Regression | alpha/beta and pixel sum of every mode; histogram size, total, min/max, skipped value and mask; **regression: 1D histograms are 1xN with OpenCV 5** |
+| `labeling`, `contours`, `baricenter` (all 5 algos) | Regression | blob masses, roi and baricenters of the scene; contour pixel counts |
 | `blobs_t::save` | Oracle | exact output line for the default, `MAX`, `MIN` and `MEAN` intensity column |
-| `enhance::get` (other algos) | Smoke | single-channel input, no throw, size/type preserved |
-| `denoising::get` (all algos) | Smoke | no throw, size/type preserved |
-| `drawParabola`, `drawString`, `drawNumber`, `drawRotatedText`, `drawDistanceMarker`, `draw::dashedCircle`, `draw::cross` | Smoke | run on a real canvas without crashing; `drawParabola` is fed huge coefficients to guard the out-of-range cast fix |
+| `resize`, `scaleRect`, `save`, `open`, `open16bitC1` | Oracle | output sizes; PNG 8/16 bit, TIFF 16 bit and BGR PNG round-trip bit by bit with the same type |
+| `drawParabola`, `drawString`, `drawNumber`, `draw::dashedCircle`, `draw::cross` | Smoke + Regression | run on a real canvas without crashing (`drawParabola` with huge coefficients); exact pixel sum of a canvas without text |
+| `drawRotatedText`, `drawDistanceMarker` | Smoke + Property | no crash; rotated text is drawn and centered on the requested point at 0°, 30° and 90° (the glyphs depend on the OpenCV version) |
 
 ## Not tested (and why)
 
 These are deliberately left out; they need resources or data the suite cannot
 synthesize in-process:
 
-- **`pose::recoverPose` / `solvePnP` / `stereoCalibrate`** — require calibrated
-  stereo correspondences with a known pose to check against. Needs a real
-  ground-truth dataset.
-- **`chessboard::get`** (checkerboard / circle-grid detection) — needs real
-  calibration-target images; a synthetic pattern is not representative of the
-  detector's behavior.
+- **`pose::*` and `chessboard::get` on real data** — both are now checked on
+  synthetic inputs with a known answer (see the table), which proves the
+  plumbing and the conventions but is not representative of real calibration
+  images (blur, perspective, uneven lighting).
 - **`window_t`** — GUI, needs a display/highgui backend. Only its *compile-time*
   contract is verified elsewhere (copy ctor/assignment are `= delete`, so copying
   a window is a compile error).
-- **I/O to disk**: `open`, `open16bitC1`, `save`, `resize`-from-file — filesystem
-  and codec dependent. `expandPath` has a normalization property test in the
-  suite (see the table), but its `~`/absolute expansion is still not asserted
-  (it depends on `$HOME`/cwd).
+- **`expandPath` with `~` / absolute expansion** — it depends on `$HOME`/cwd;
+  only its normalization has a property test (see the table). Lossy formats
+  (JPEG) are not round-tripped.
 - **Error paths** — every `cvl::log::error()` call ends in `abort()`,
   so bad-argument / empty-input branches cannot be exercised from inside the same
   process without forking. The validation checks (empty blob collections,
@@ -78,8 +100,9 @@ synthesize in-process:
   check, `corners_t` frame bound, `contours::get` mode validation) are
   therefore unverified by the suite. They were each exercised manually with
   standalone programs during the review (clear message + abort confirmed).
-- **Exact numeric output of the filters** — `enhance` and `denoising` are only
-  smoke-tested. Their pixel-level output is not compared against a reference.
+- **Correctness of the filters** — `enhance` and `denoising` are locked by the
+  regression values (a change is detected), but those values are not
+  hand-verified references: they say "same as before", not "right".
 - **Randomness** — `colors::getRandom` / `getRandomColor` now share a seeded
   `std::mt19937` (`cvl::utils::rng`), but the suite does not assert on the random
   values themselves.
@@ -112,9 +135,9 @@ thread, and the subpixel detector runs under `parallel_for_`.)
 
 The highest-value additions, roughly in order:
 
-1. Turn the smoke areas (`enhance`, `denoising`, `subpixel "new"`) into oracle
-   tests by checking against small hand-verified reference outputs.
+1. Replace the regression sums of `enhance` and `denoising` with small
+   hand-verified reference outputs, and give `subpixel "new"` an oracle test.
 2. Add a `tests/data/` folder with a real chessboard image + expected corners to
-   cover `chessboard::get` and the stereo `pose::*` functions end-to-end.
+   cover `chessboard::get` and the stereo `pose::*` functions on real data.
 3. Fork-based death tests for the `log::error` paths (assert the process exits
    with a non-zero code on invalid input).

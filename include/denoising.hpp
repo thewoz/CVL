@@ -119,7 +119,7 @@ namespace cvl::denoising {
 
     cv::bilateralFilter(src, dst, diameter, sigmaColor, sigmaSpace);
 
-    src = dst;
+    src = std::move(dst);
 
   }
 

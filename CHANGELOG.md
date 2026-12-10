@@ -1,5 +1,74 @@
 # Changelog
 
+## Unreleased
+
+Changes since v4.0. CVL moves from OpenCV 4 to **OpenCV 5** (developed and
+tested on 5.1.0). The sources still compile and pass the whole suite with
+OpenCV 4.15, but the Makefile, the README and the install script now target
+`opencv5`.
+
+### New
+
+- **`scripts/openCV.sh`**: downloads, builds and installs OpenCV 5 on macOS and
+  Linux. It picks the latest 5.x release unless `OPENCV_VERSION` is set,
+  installs in `/usr/local` unless `PREFIX` is set, and takes two flags: `--dnn`
+  (build the `dnn` module) and `--contrib` (build the `opencv_contrib`
+  modules). On macOS Homebrew is used only for the packages that are missing.
+- **`denoising::anisotropic()`** is enabled automatically when OpenCV was built
+  with the contrib module `ximgproc`: `cvl.hpp` includes
+  `<opencv2/ximgproc.hpp>` when `HAVE_OPENCV_XIMGPROC` is defined. Before, the
+  caller had to include that header before `<cvl/cvl.hpp>`.
+- **Tests**: 242 checks (they were 91). The new blocks compare the numeric
+  results of `threshold`, `enhance`, `denoising`, `convert`, the histograms,
+  `background`, `deflickering_t`, `labeling`, `contours`, `baricenter`,
+  `blobsplitting`, `chessboard`, `subpixel`, `pose`, `resize()` and the image
+  I/O against known values on a synthetic scene. The expected values are the
+  same with OpenCV 4.15 and 5.1.
+
+### Changed
+
+- **Build**: `pkg-config opencv5` instead of `opencv4` in the Makefile and in
+  the README.
+- `cvl::log::error()` is declared `[[noreturn]]` (it always ended in
+  `abort()`): static analysis no longer reports the code that follows an error
+  as reachable.
+
+### Fixed
+
+- **Histograms with OpenCV 5.** `cv::calcHist` now returns a 1xN matrix for a
+  1D histogram (it was Nx1). `histogram16bit()` with min/max and
+  `convert::from16to8()` in the `LINEAR_MINMAX`, `LINEAR_CUTWINGS` and
+  `LINEAR_CUTEXTREMAL` modes walked the bins with `rows` and saw a single bin:
+  no error, but for example `LINEAR_MINMAX` produced an image all at 255. The
+  bins are now walked with `total()`, which is right with both versions.
+- `blobsplitting` in `"ERODE"` mode never returned on a blob that fills its
+  bounding box (no pixel had a background neighbour inside the roi), and did
+  not erode the pixels on the border of the roi. The work image now has one
+  pixel of background around the blob.
+- `denoising::bilateralFilter()` called `cv::bilateralFilter` in-place, which
+  OpenCV does not support: it always threw.
+- `pose::stereoCalibrate()` always threw: it passed `double` points, which
+  `cv::stereoCalibrate` does not accept, and the `const` intrinsics of the
+  caller as in/out arguments.
+
+### Notes on OpenCV 5
+
+Differences found while porting, for code that uses CVL together with OpenCV:
+
+- The numeric value of the matrix types changed (`CV_8UC3` is 64, it was 16):
+  compare types with the `CV_*` macros, never with literal numbers, and do not
+  rely on type values saved to file by OpenCV 4 programs.
+- The comma initializer `cv::Mat_<double>(3,3) << a, b, c, ...` no longer
+  compiles.
+- `calib3d` is split into `calib`, `geometry` and `stereo`, `features2d` is
+  `features`, and `ml` and `gapi` moved to `opencv_contrib`;
+  `<opencv2/opencv.hpp>` still brings in everything CVL needs.
+- `cv::putText` and `cv::getTextSize` use a new font engine: the text drawn by
+  `drawRotatedText()` and `drawDistanceMarker()` has a different look and a
+  slightly different size, still centered on the requested point.
+- `cv::findChessboardCornersSB` (`chessboard::get(..., "new")`) returns
+  corners that differ from OpenCV 4 by about 0.01 pixel.
+
 ## v4.0 — 2026-11-25
 
 Changes since v3.2.5. This is the first public release: the library no longer

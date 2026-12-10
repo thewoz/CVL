@@ -17,6 +17,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -450,6 +451,436 @@ static void test_blob_draw() {
 }
 
 //****************************************************************************/
+// VALUE REGRESSION
+//
+// The blocks below check the numeric results of the library on a synthetic
+// scene, not just that the calls do not crash. The expected values are the
+// same with OpenCV 4.15 and OpenCV 5.1: integer-exact operations are compared
+// exactly, the ones that go through floating point filters (blur, resize,
+// CLAHE, ...) with a small tolerance, so that a different SIMD path does not
+// break the suite while a real change of behaviour still does.
+//****************************************************************************/
+
+// deterministic scene: horizontal ramp + noise, three bright blobs (two of
+// them touching) and a dark one
+static cv::Mat makeScene() {
+  cv::Mat img(96, 128, CV_8UC1);
+  uint32_t seed = 12345;
+  for(int y=0; y<img.rows; ++y) for(int x=0; x<img.cols; ++x) {
+    seed = seed * 1664525u + 1013904223u;
+    img.at<uchar>(y,x) = (uchar)(20 + x/2 + (int)((seed >> 24) % 17));
+  }
+  cv::circle(img, cv::Point(30,30), 9, cv::Scalar(220), cv::FILLED);
+  cv::circle(img, cv::Point(44,32), 7, cv::Scalar(200), cv::FILLED);
+  cv::rectangle(img, cv::Rect(80,50,14,10), cv::Scalar(240), cv::FILLED);
+  cv::circle(img, cv::Point(100,20), 5, cv::Scalar(5), cv::FILLED);
+  return img;
+}
+
+static double sumOf(const cv::Mat & m) { cv::Scalar s = cv::sum(m); return s[0] + s[1] + s[2] + s[3]; }
+
+// relative comparison for the results of floating point filters
+static bool near(double value, double expected, double relTol = 0.002) {
+  return std::fabs(value - expected) <= relTol * std::fabs(expected);
+}
+
+//****************************************************************************/
+// values: threshold
+//****************************************************************************/
+static void test_values_threshold() {
+  const cv::Mat img = makeScene();
+  CHECK(sumOf(img) == 813572);
+  cv::Mat mask = cv::Mat::zeros(img.size(), CV_8UC1);
+  mask(cv::Rect(10,10,90,70)) = 255;
+
+  // statistics used by the dispatchers
+  CHECK(cvl::threshold::utils::otsu(img, -1) == 99);
+  CHECK(cvl::threshold::utils::otsu(img, 240) == 99);
+  CHECK(cvl::threshold::utils::moda(img) == 220);
+  CHECK(cvl::threshold::utils::median(img) == 61);
+  CHECK(cvl::threshold::utils::percentile(img, 90) == 89);
+  CHECK(cvl::threshold::utils::moda(img, mask, 240) == 220);
+  CHECK(cvl::threshold::utils::median(img, mask, 240) == 57);
+
+  struct { const char * algo; double p1; double thr; double sum; double thrMask; double sumMask; } cases[] = {
+    { "GLOBAL",     128, 128,  136170, 128,  136170 },
+    { "OTSU",         0, 100,  136170, 100,  136170 },
+    { "MEDIAN",     1.2,  73, 1027650,  69,  424830 },
+    { "MODA",       1.3, 286,       0, 286,       0 },
+    { "PERCENTILE",  80,  81,  651780,  72,  328950 },
+  };
+  for(auto & c : cases) {
+    cv::Mat src = img.clone(), out;
+    CHECK(cvl::threshold::get(src, out, c.algo, c.p1, 2, -1) == c.thr);
+    CHECK(sumOf(out) == c.sum);
+    src = img.clone();
+    CHECK(cvl::threshold::get(src, out, c.algo, c.p1, 2, 30, mask) == c.thrMask);
+    CHECK(sumOf(out) == c.sumMask);
+  }
+  cv::Mat src = img.clone(), out;
+  cvl::threshold::get(src, out, "ADAPTIVE", 11, 2, -1);
+  CHECK(sumOf(out) == 1769955);
+}
+
+//****************************************************************************/
+// values: enhance
+//****************************************************************************/
+static void test_values_enhance() {
+  const cv::Mat img = makeScene();
+  struct { const char * algo; double p1, p2, p3, p4; double sum; } cases[] = {
+    { "LAPLACIAN",          1.1, 1, 5, 1,  694526 },
+    { "UNSHARPMASK",          5, 1, 5, 3,  813667 },
+    { "CONTRAST",           1.2, 10, 5, 1, 1088431 },
+    { "GAMMA",              2.0, 1, 5, 1, 1548131 },
+    { "AUTO_CONTRAST",        1, 1, 5, 1,  819234 },
+    { "EQUALIZE_HISTOGRAM",   0, 1, 5, 1, 1578053 },
+    { "CLAHE",                2, 8, 8, 1, 1265678 },
+  };
+  for(auto & c : cases) {
+    cv::Mat t = img.clone();
+    cvl::enhance::get(t, c.algo, c.p1, c.p2, c.p3, c.p4);
+    CHECK(t.size() == img.size() && t.type() == CV_8UC1);
+    CHECK(near(sumOf(t), c.sum));
+  }
+  // auto_alpha_beta walks a 1D histogram: 8 bit (256 bins) and 16 bit (65536 bins)
+  float alpha, beta;
+  cvl::enhance::utils::auto_alpha_beta(img, 1, alpha, beta);
+  CHECK(near(alpha, 1.08974361, 1e-5) && near(beta, -5.44871807, 1e-5));
+  cv::Mat img16; img.convertTo(img16, CV_16U, 200);
+  cvl::enhance::utils::auto_alpha_beta(img16, 1, alpha, beta);
+  CHECK(near(alpha, 1.39439142, 1e-5) && near(beta, -1394.39136, 1e-5));
+}
+
+//****************************************************************************/
+// values: denoising
+//****************************************************************************/
+static void test_values_denoising() {
+  const cv::Mat img = makeScene();
+  cv::Mat t;
+  // rank / morphological filters: exact
+  t = img.clone(); cvl::denoising::get(t, "MEDIAN", 5, 2);     CHECK(sumOf(t) == 808795);
+  t = img.clone(); cvl::denoising::get(t, "MORPHOLOGY", 5, 2); CHECK(sumOf(t) == 738305);
+  t = img.clone(); cvl::denoising::get(t, "STARFLAG", 3, 2);   CHECK(sumOf(t) == 813221);
+  t = img.clone(); cvl::denoising::get(t, "LOWLIGHTFILTER", 1.5, 2); CHECK(sumOf(t) == 156376);
+  // floating point filters
+  t = img.clone(); cvl::denoising::get(t, "GAUSSIAN", 5, 2);   CHECK(near(sumOf(t), 813599));
+  t = img.clone(); cvl::denoising::blur(t, 5);                 CHECK(near(sumOf(t), 813525));
+  // regression: bilateralFilter() used to call cv::bilateralFilter in-place, which always throws
+  t = img.clone(); cvl::denoising::bilateralFilter(t);         CHECK(near(sumOf(t), 813495));
+  CHECK(t.size() == img.size() && t.type() == CV_8UC1);
+  t = img.clone(); CHECK(cvl::denoising::utils::median(t) == 61);
+}
+
+//****************************************************************************/
+// values: convert and histograms
+//****************************************************************************/
+static void test_values_convert() {
+  const cv::Mat img = makeScene();
+  cv::Mat s16(img.size(), CV_16UC1);
+  for(int y=0; y<img.rows; ++y) for(int x=0; x<img.cols; ++x)
+    s16.at<ushort>(y,x) = (ushort)(500 + img.at<uchar>(y,x) * 37 + ((x*y) % 11));
+  CHECK(sumOf(s16) == 36301653);
+
+  // regression (OpenCV 5): cv::calcHist returns a 1xN Mat for a 1D histogram
+  // (it was Nx1), so the bins must be walked with total(), not with rows
+  cv::Mat h; int mn, mx;
+  cvl::histogram16bit(s16, h, mn, mx);
+  CHECK(h.total() == 65536 && sumOf(h) == 12288);
+  CHECK(mn == 685 && mx == 9390);
+  cvl::histogram8bit(img, h);
+  CHECK(h.total() == 256 && sumOf(h) == 12288 && h.at<float>(240) == 140);
+  cvl::histogram8bit(img, h, 240);
+  CHECK(sumOf(h) == 12148 && h.at<float>(240) == 0);
+  cv::Mat mask = cv::Mat::zeros(img.size(), CV_8UC1);
+  mask(cv::Rect(10,10,90,70)) = 255;
+  cvl::histogram8bit(img, h, mask, 240);
+  CHECK(sumOf(h) == 6160);
+
+  cv::Mat d8;
+  struct { int mode; double value; double alpha, beta; double sum; } cases[] = {
+    { cvl::convert::LINEAR,             0,    0.00389105058,   0.0,          141130 },
+    { cvl::convert::LINEAR_MINMAX,      0,    0.0292935095,  -20.066054,     816782 },
+    { cvl::convert::LINEAR_CUTWINGS,    0.05, 0.102615694,  -161.619718,    1502113 },
+    { cvl::convert::LINEAR_CUTEXTREMAL, 3,    0.0293002413,  -20.0999655,    816620 },
+  };
+  for(auto & c : cases) {
+    auto ab = cvl::convert::from16to8(s16, d8, c.mode, c.value);
+    CHECK(near(ab.first, c.alpha, 1e-6));
+    CHECK(std::fabs(ab.second - c.beta) < 1e-4);
+    CHECK(d8.type() == CV_8UC1 && near(sumOf(d8), c.sum, 0.0005));
+  }
+  // LINEAR_MINMAX must use the whole 8 bit range
+  cvl::convert::from16to8(s16, d8, cvl::convert::LINEAR_MINMAX);
+  double lo, hi; cv::minMaxLoc(d8, &lo, &hi);
+  CHECK(lo == 0 && hi == 255);
+  // UPPER / LOWER are the exact high / low byte
+  cvl::convert::from16to8(s16, d8, cvl::convert::UPPER); CHECK(sumOf(d8) == 135566);
+  cvl::convert::from16to8(s16, d8, cvl::convert::LOWER); CHECK(sumOf(d8) == 1596757);
+  cvl::convert::from16to8(s16, d8, 0.02, -3.0);          CHECK(near(sumOf(d8), 689198, 0.0005));
+}
+
+//****************************************************************************/
+// values: background and deflickering on frames that really differ
+//****************************************************************************/
+static void test_values_background() {
+  const cv::Mat img = makeScene();
+  std::vector<cv::Mat> frames;
+  for(int k=0; k<7; ++k) {
+    cv::Mat f = img.clone();
+    f += cv::Scalar((k * 37) % 23);
+    cv::circle(f, cv::Point(20 + k*12, 70), 6, cv::Scalar(250 - k*20), cv::FILLED);
+    frames.push_back(f);
+  }
+  struct { const char * algo; double sum; } cases[] = {
+    { "MEDIAN", 938259 }, { "MODA", 815785 }, { "LIGHTEST", 1137097 }, { "DARKEST", 813685 },
+    { "NONE", 1059497 }, { "FIXED", 1057553 },
+  };
+  for(auto & c : cases) {
+    cv::Mat dst;
+    cvl::background::get(frames, dst, c.algo, 25);
+    CHECK(dst.size() == img.size() && dst.type() == CV_8UC1);
+    CHECK(sumOf(dst) == c.sum);
+  }
+  cv::Mat dst;
+  cvl::background::get(frames, dst, "AVG");
+  CHECK(near(sumOf(dst), 938435, 0.0005));
+  dst.release();
+  cvl::background::bucket(frames, dst);
+  CHECK(sumOf(dst) == 48422);
+
+  cvl::deflickering_t additive;
+  additive.init(3, 5);
+  std::vector<cv::Mat> means, out;
+  for(auto & f : frames) means.push_back(additive.getLocalMean(f));
+  CHECK(means[0].type() == CV_32FC1 && near(sumOf(means[0]), 837516));
+  additive.deflicker(frames, means, out);
+  CHECK(near(sumOf(out[0]), 908121) && near(sumOf(out[3]), 962725) && near(sumOf(out[6]), 932308));
+  cvl::deflickering_t multiplicative;
+  multiplicative.init(3, 5, "MULTIPLICATIVE");
+  multiplicative.deflicker(frames, means, out);
+  CHECK(near(sumOf(out[0]), 910392) && near(sumOf(out[3]), 966637) && near(sumOf(out[6]), 928484));
+}
+
+//****************************************************************************/
+// values: labeling, contours, baricenter and blob splitting
+//****************************************************************************/
+static void test_values_blobs() {
+  const cv::Mat img = makeScene();
+  cv::Mat bin; cv::threshold(img, bin, 150, 255, cv::THRESH_BINARY);
+  CHECK(sumOf(bin) == 136170);
+
+  auto closeTo = [](const cv::Point2d & p, double x, double y) { return std::fabs(p.x - x) < 1e-5 && std::fabs(p.y - y) < 1e-5; };
+
+  // the two touching circles are one blob, the rectangle the other
+  for(int type : { cvl::labeling::NEAREST_NEIGHBOURS, cvl::labeling::NEXT_NEAREST_NEIGHBOURS }) {
+    cvl::blobs_t blobs;
+    cvl::labeling::get(bin, type, 3, blobs, img);
+    CHECK(blobs.size() == 2);
+    CHECK(blobs[0].size() == 394 && blobs[0].roi == cv::Rect(21, 21, 31, 19));
+    CHECK(closeTo(blobs[0].baricenter, 35.631980, 31.228426));
+    CHECK(blobs[1].size() == 140 && blobs[1].roi == cv::Rect(80, 50, 14, 10));
+    CHECK(closeTo(blobs[1].baricenter, 87.0, 55.0));
+  }
+
+  std::vector<cv::Point> ci, ce;
+  cvl::contours::get(bin, cvl::contours::INTERNAL, ci);
+  cvl::contours::get(bin, cvl::contours::EXTERNAL, ce);
+  CHECK(ci.size() == 115 && ce.size() == 123);
+
+  // pixels of the first blob with their intensity
+  std::vector<cv::Point3i> px;
+  for(int y=20; y<42; ++y) for(int x=20; x<52; ++x)
+    if(bin.at<uchar>(y,x)) px.push_back(cv::Point3i(x, y, img.at<uchar>(y,x)));
+  CHECK(closeTo(cvl::baricenter::get(px, "GEOMETRIC"),              35.631980, 31.228426));
+  CHECK(closeTo(cvl::baricenter::get(px, "MAX_INTENSITY"),          30.5,      21.5));
+  CHECK(closeTo(cvl::baricenter::get(px, "MAX_INTENSITY_WEIGHTED"), 35.316249, 31.183154));
+  CHECK(closeTo(cvl::baricenter::get(px, "LOW_INTENSITY"),          44.5,      39.5));
+  CHECK(closeTo(cvl::baricenter::get(px, "LOW_INTENSITY_WEIGHTED"), 37.207812, 31.454383));
+
+  // FIXED: every blob becomes a (2*radius-1)^2 square around its baricenter
+  {
+    cvl::blobs_t blobs;
+    cvl::labeling::get(bin, cvl::labeling::NEXT_NEAREST_NEIGHBOURS, 3, blobs, img);
+    cv::Mat on = img.clone(), ori = img.clone();
+    cvl::blobsplitting::get(blobs, on, ori, "FIXED", 100, 20, 5, false, false, 4, cvl::labeling::NEXT_NEAREST_NEIGHBOURS);
+    CHECK(blobs.size() == 2 && blobs[0].size() == 49 && blobs[1].size() == 49);
+    CHECK(closeTo(blobs[0].baricenter, 35.5, 31.5) && closeTo(blobs[1].baricenter, 87.5, 55.5));
+  }
+
+  // regression: ERODE on a blob that fills its bounding box (the rectangle)
+  // never returned, because no pixel had a background neighbour inside the roi
+  {
+    cvl::blobs_t blobs;
+    cvl::labeling::get(bin, cvl::labeling::NEXT_NEAREST_NEIGHBOURS, 3, blobs, img);
+    cv::Mat on = img.clone(), ori = img.clone();
+    cvl::blobsplitting::get(blobs, on, ori, "ERODE", 100, 20, 5, false, false, 4, cvl::labeling::NEXT_NEAREST_NEIGHBOURS);
+    CHECK(blobs.size() == 2);
+  }
+
+  // ERODE really splits: two 11x11 squares joined by a 3 pixel thick bridge.
+  // Each pass peels the 4-connected border: after two passes the bridge is
+  // gone and each square is 7x7 plus the 4 pixels of the junction that never
+  // had a background neighbour (53 pixels), and the total mass is below exitMass.
+  {
+    cv::Mat two = cv::Mat::zeros(21, 41, CV_8UC1);
+    cv::rectangle(two, cv::Rect(5, 5, 11, 11),  cv::Scalar(200), cv::FILLED);
+    cv::rectangle(two, cv::Rect(25, 5, 11, 11), cv::Scalar(200), cv::FILLED);
+    cv::rectangle(two, cv::Rect(16, 9, 9, 3),   cv::Scalar(200), cv::FILLED);
+    cvl::blobs_t blobs;
+    cvl::labeling::get(two, cvl::labeling::NEXT_NEAREST_NEIGHBOURS, 3, blobs, two);
+    CHECK(blobs.size() == 1 && blobs[0].size() == 269);
+    cvl::blobsplitting::get(blobs, two, two, "ERODE", 100, 120, 5, false, false, 0, cvl::labeling::NEXT_NEAREST_NEIGHBOURS);
+    CHECK(blobs.size() == 2 && blobs[0].size() == 53 && blobs[1].size() == 53);
+    CHECK(blobs[0].roi == cv::Rect(7, 7, 9, 7) && blobs[1].roi == cv::Rect(25, 7, 9, 7));
+    CHECK(closeTo(blobs[0].baricenter, 547.0 / 53 + 0.5, 10.5) && closeTo(blobs[1].baricenter, 1573.0 / 53 + 0.5, 10.5));
+  }
+}
+
+//****************************************************************************/
+// values: chessboard / circles grid detection and subpixel refinement
+//****************************************************************************/
+static void test_values_chessboard() {
+  // 7x5 inner corners, 40 pixel squares: the corners are at (79.5 + 40*c, 79.5 + 40*r)
+  int sq = 40; cv::Size pattern(7, 5);
+  cv::Mat board(sq * (pattern.height + 3), sq * (pattern.width + 3), CV_8UC1, cv::Scalar(255));
+  for(int r=0; r<pattern.height+1; ++r) for(int c=0; c<pattern.width+1; ++c)
+    if((r + c) % 2 == 0) cv::rectangle(board, cv::Rect(sq + c*sq, sq + r*sq, sq, sq), cv::Scalar(0), cv::FILLED);
+  cv::GaussianBlur(board, board, cv::Size(3,3), 0);
+
+  // every detected corner must sit on a corner of the grid, each one once
+  auto onGrid = [&](const std::vector<cv::Point2f> & corners, float tol) {
+    std::vector<int> hits(35, 0);
+    for(auto & p : corners) {
+      int c = (int)std::lround((p.x - 79.5f) / sq), r = (int)std::lround((p.y - 79.5f) / sq);
+      if(c < 0 || c >= 7 || r < 0 || r >= 5) return false;
+      if(std::fabs(p.x - (79.5f + sq*c)) > tol || std::fabs(p.y - (79.5f + sq*r)) > tol) return false;
+      hits[r*7 + c]++;
+    }
+    for(int v : hits) if(v != 1) return false;
+    return true;
+  };
+
+  for(const char * algo : { "old", "new" }) {
+    std::vector<cv::Point2f> corners;
+    CHECK(cvl::chessboard::get(board, pattern, corners, "checkerboard", algo));
+    CHECK(corners.size() == 35 && onGrid(corners, 0.5f));
+    cvl::subpixel::get(board, corners, 15, "old");
+    CHECK(onGrid(corners, 0.05f));
+  }
+
+  // asymmetric 4x5 circles grid, centers at ((2*j + i%2)*170 + 170, i*170 + 170)
+  cv::Size grid(4, 5); int step = 170;
+  cv::Mat dots(step * (grid.height + 2), step * (2*grid.width + 2), CV_8UC1, cv::Scalar(255));
+  for(int i=0; i<grid.height; ++i) for(int j=0; j<grid.width; ++j)
+    cv::circle(dots, cv::Point((2*j + i%2) * step + step, i*step + step), 62, cv::Scalar(0), cv::FILLED, cv::LINE_AA);
+  std::vector<cv::Point2f> centers;
+  CHECK(cvl::chessboard::get(dots, grid, centers, "circles"));
+  CHECK(centers.size() == 20);
+  double sx = 0, sy = 0;
+  for(auto & p : centers) { sx += p.x; sy += p.y; }
+  CHECK(std::fabs(sx / 20 - 748.0) < 0.5 && std::fabs(sy / 20 - 510.0) < 0.5);
+}
+
+//****************************************************************************/
+// values: pose from a synthetic stereo pair with known ground truth
+//****************************************************************************/
+static void test_values_pose() {
+  double Kd[9] = { 800, 0, 320,  0, 800, 240,  0, 0, 1 };
+  cv::Mat K = cv::Mat(3, 3, CV_64FC1, Kd).clone();
+  std::vector<double> dist = { 0, 0, 0, 0, 0 };
+  std::vector<cv::Point3d> obj;
+  for(int i=0; i<5; ++i) for(int j=0; j<7; ++j) obj.push_back(cv::Point3d(j*0.03, i*0.03, ((i*j) % 3) * 0.01));
+  double rl[3] = { 0.1, -0.2, 0.05 },  tl[3] = { -0.08, -0.05, 0.6 };
+  double rr[3] = { 0.12, 0.15, 0.02 }, tr[3] = { -0.15, -0.06, 0.65 };
+  cv::Mat rvL = cv::Mat(3, 1, CV_64FC1, rl).clone(), tL = cv::Mat(3, 1, CV_64FC1, tl).clone();
+  cv::Mat rvR = cv::Mat(3, 1, CV_64FC1, rr).clone(), tR = cv::Mat(3, 1, CV_64FC1, tr).clone();
+  std::vector<cv::Point2d> left, right;
+  cv::projectPoints(obj, rvL, tL, K, dist, left);
+  cv::projectPoints(obj, rvR, tR, K, dist, right);
+
+  // ground truth: pose of the left camera in the frame of the right one
+  cv::Mat Rl, Rr;
+  cv::Rodrigues(rvL, Rl); cv::Rodrigues(rvR, Rr);
+  cv::Mat Rgt = Rl * Rr.t();
+  cv::Mat Tgt = tL - Rgt * tR;
+
+  auto shapeOk = [](const cv::Mat & R, const cv::Mat & T, const cv::Mat & R2, const cv::Mat & T2) {
+    return R.size() == cv::Size(3,3) && R.type() == CV_64FC1 && T.size() == cv::Size(1,3) && T.type() == CV_64FC1 &&
+           cv::norm(R2, cv::Mat::eye(3, 3, CV_64FC1), cv::NORM_INF) == 0 && T2.size() == cv::Size(1,3) && cv::norm(T2, cv::NORM_INF) == 0;
+  };
+
+  cv::Mat RL, TL, RR, TR;
+  cvl::pose::solvePnP(obj, left, right, K, dist, K, dist, RL, TL, RR, TR);
+  CHECK(shapeOk(RL, TL, RR, TR));
+  CHECK(cv::norm(RL, Rgt, cv::NORM_INF) < 1e-4 && cv::norm(TL, Tgt, cv::NORM_INF) < 1e-4);
+
+  // regression: stereoCalibrate() used to throw (double points, const intrinsics)
+  cvl::pose::stereoCalibrate(obj, left, right, K, dist, K, dist, cv::Size(640, 480), RL, TL, RR, TR);
+  CHECK(shapeOk(RL, TL, RR, TR));
+  CHECK(cv::norm(RL, Rgt, cv::NORM_INF) < 1e-3 && cv::norm(TL, Tgt, cv::NORM_INF) < 1e-3);
+
+  // recoverPose: same rotation, translation known only up to scale (set to camDistance)
+  cvl::pose::recoverPose(left, right, K, dist, K, dist, 0.1, RL, TL, RR, TR);
+  CHECK(shapeOk(RL, TL, RR, TR));
+  CHECK(cv::norm(RL, Rgt, cv::NORM_INF) < 1e-3);
+  CHECK(std::fabs(cv::norm(TL) - 0.1) < 1e-9);
+  CHECK(cv::norm(TL / cv::norm(TL), Tgt / cv::norm(Tgt), cv::NORM_INF) < 1e-3);
+}
+
+//****************************************************************************/
+// values: resize, image I/O round trip and drawing
+//****************************************************************************/
+static void test_values_io_draw() {
+  const cv::Mat img = makeScene();
+
+  cv::Mat half = cvl::resize(img, 50);
+  CHECK(half.size() == cv::Size(64, 48) && near(sumOf(half), 203764));
+  cv::Mat big = cvl::resize(img, 150);
+  CHECK(big.size() == cv::Size(192, 144) && near(sumOf(big), 1828070));
+  CHECK(cvl::resize(img, 33).size() == cv::Size(42, 32));
+  CHECK(cvl::scaleRect(cv::Rect(10, 10, 21, 31), 1.5) == cv::Rect(5, 3, 32, 46));
+
+  // lossless formats must round-trip bit by bit, with the same type
+  auto same = [](const cv::Mat & a, const cv::Mat & b) {
+    return a.size() == b.size() && a.type() == b.type() && cv::norm(a, b, cv::NORM_INF) == 0;
+  };
+  cv::Mat img16; img.convertTo(img16, CV_16U, 200);
+  cv::Mat color; cv::cvtColor(img, color, cv::COLOR_GRAY2BGR);
+  color.at<cv::Vec3b>(3,3) = cv::Vec3b(10, 20, 30);
+  cvl::save(img,   tmpPath("g8.png"));
+  cvl::save(img16, tmpPath("g16.png"));
+  cvl::save(img16, tmpPath("g16.tif"));
+  cvl::save(color, tmpPath("bgr.png"));
+  CHECK(same(cvl::open(tmpPath("g8.png")), img));
+  CHECK(same(cvl::open16bitC1(tmpPath("g16.png")), img16));
+  CHECK(same(cvl::open16bitC1(tmpPath("g16.tif")), img16));
+  CHECK(same(cvl::open(tmpPath("bgr.png")), color));
+  cv::Mat gray = cvl::open(tmpPath("bgr.png"), cv::IMREAD_GRAYSCALE);
+  CHECK(gray.type() == CV_8UC1 && gray.size() == img.size());
+  CHECK(cvl::open(tmpPath("g8.png"), 50.0).size() == cv::Size(64, 48));
+
+  // drawing without text: integer rasterization, exact
+  cv::Mat canvas(120, 160, CV_8UC3, cv::Scalar::all(0));
+  cvl::drawString(canvas, "123", cv::Point(10, 10), cvl::yellow);
+  cvl::drawNumber(canvas, 42, cv::Point(10, 30), cvl::red);
+  cvl::drawParabola(canvas, cv::Vec3d(0.01, -1, 50), cvl::lime);
+  cvl::draw::dashedCircle(canvas, cv::Point(50, 50), 20, 5, 5, cv::Scalar(0, 0, 255));
+  cvl::draw::cross(canvas, cv::Point2f(90, 50), 3, cv::Scalar(255, 255, 0));
+  CHECK(sumOf(canvas) == 86235);
+
+  // text: the glyphs depend on the OpenCV version (OpenCV 5 has a new font
+  // engine), so only check that the text is drawn and centered where asked
+  for(double angle : { 0.0, 30.0, 90.0 }) {
+    cv::Mat text(200, 240, CV_8UC3, cv::Scalar::all(0));
+    cvl::drawRotatedText(text, "test 123", cv::Point(120, 100), angle, 0.6, cv::Scalar(0, 255, 0));
+    cv::Mat ink; cv::cvtColor(text, ink, cv::COLOR_BGR2GRAY);
+    CHECK(cv::countNonZero(ink) > 100);
+    cv::Rect box = cv::boundingRect(ink);
+    CHECK(std::abs(box.x + box.width / 2 - 120) <= 6 && std::abs(box.y + box.height / 2 - 100) <= 6);
+  }
+}
+
+//****************************************************************************/
 // main
 //****************************************************************************/
 int main() {
@@ -484,6 +915,16 @@ int main() {
   test_enhance();
   test_denoising();
   test_blob_draw();
+
+  test_values_threshold();
+  test_values_enhance();
+  test_values_denoising();
+  test_values_convert();
+  test_values_background();
+  test_values_blobs();
+  test_values_chessboard();
+  test_values_pose();
+  test_values_io_draw();
 
   // best-effort cleanup of the temp files
   std::error_code ec;
