@@ -300,6 +300,11 @@ namespace cvl::enhance {
   // Apply CLAHE (Contrast Limited Adaptive Histogram Equalization).
   inline void clahe(cv::Mat & src, float clipLimit, const cv::Size & tilesGridSize) {
 
+    // con una griglia a 0 OpenCV divide per zero
+    if(tilesGridSize.width < 1 || tilesGridSize.height < 1) {
+      cvl::log::error("cvl::enhance::clahe() error: the tiles grid size must be at least 1x1 (got %dx%d)\n", tilesGridSize.width, tilesGridSize.height);
+    }
+
     cv::Ptr<cv::CLAHE> clahe = cv::createCLAHE();
 
     clahe->setClipLimit(clipLimit);
