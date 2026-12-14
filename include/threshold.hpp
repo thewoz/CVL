@@ -30,6 +30,8 @@
 #include <string>
 #include <vector>
 #include <cmath>
+#include <cfloat>
+#include <algorithm>
 
 //*****************************************************************************
 // namespace cvl::threshold
@@ -65,6 +67,8 @@ namespace cvl::threshold {
         cvl::log::error("cvl::threshold::otsu() error: the image must be a non-empty CV_8UC1 image\n");
       }
 
+#if CV_VERSION_MAJOR > 4 || (CV_VERSION_MAJOR == 4 && CV_VERSION_MINOR >= 12)
+
       if(!mask.empty() && !cv::hasNonZero(mask)) return 0;
 
       // con THRESH_DRYRUN OpenCV calcola solo la soglia, ma con una maschera
@@ -72,6 +76,69 @@ namespace cvl::threshold {
       cv::Mat unused(src.size(), src.type());
 
       return (int)cv::thresholdWithMask(src, unused, mask, 0, 255, cv::THRESH_BINARY | cv::THRESH_OTSU | cv::THRESH_DRYRUN);
+
+#else
+
+      // cv::thresholdWithMask esiste solo da OpenCV 4.12: calcolo la soglia
+      // sull'istogramma dei pixel della maschera, con lo stesso algoritmo di
+      // OpenCV (getThreshVal_Otsu_8u)
+      if(!mask.empty() && cv::countNonZero(mask) == 0) return 0;
+
+      std::vector<int> histogram(256, 0);
+
+      for(int y=0; y<src.rows; ++y) {
+
+        const uchar * row = src.ptr<uchar>(y);
+        const uchar * mrow = mask.empty() ? nullptr : mask.ptr<uchar>(y);
+
+        for(int x=0; x<src.cols; ++x)
+          if(mrow == nullptr || mrow[x] != 0) ++histogram[row[x]];
+
+      }
+
+      double total = 0;
+      double mu = 0;
+
+      for(int i=0; i<256; ++i) {
+        total += histogram[i];
+        mu += i * (double)histogram[i];
+      }
+
+      mu /= total;
+
+      double q1 = 0;
+      double mu1 = 0;
+      double maxSigma = 0;
+
+      int threshold = 0;
+
+      for(int i=0; i<256; ++i) {
+
+        double p = histogram[i] / total;
+
+        mu1 *= q1;
+        q1 += p;
+
+        double q2 = 1. - q1;
+
+        if(std::min(q1, q2) < FLT_EPSILON || std::max(q1, q2) > 1. - FLT_EPSILON) continue;
+
+        mu1 = (mu1 + i * p) / q1;
+
+        double mu2 = (mu - q1 * mu1) / q2;
+
+        double sigma = q1 * q2 * (mu1 - mu2) * (mu1 - mu2);
+
+        if(sigma > maxSigma) {
+          maxSigma = sigma;
+          threshold = i;
+        }
+
+      }
+
+      return threshold;
+
+#endif
 
     }
 

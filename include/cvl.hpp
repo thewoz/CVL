@@ -24,17 +24,17 @@
 #define CVL_LIB_VERSION "Cvl Lib v4.2"
 
 //*****************************************************************************
-// General third-party includes (centralized here so the single headers do
-// not need to repeat them).
+// General third-party includes
+// (centralized here so the single headers do not need to repeat them).
 //*****************************************************************************
 #include <opencv2/opencv.hpp>
 
-#if CV_VERSION_MAJOR < 5
-  #error "CVL requires OpenCV 5 or later."
+// funziona con OpenCV 4 e 5
+#if CV_VERSION_MAJOR < 4
+  #error "CVL requires OpenCV 4 or later."
 #endif
 
 // Optional opencv_contrib modules: HAVE_OPENCV_* is defined by OpenCV
-// (opencv2/opencv_modules.hpp) for the modules it was built with.
 #ifdef HAVE_OPENCV_XIMGPROC
   #include <opencv2/ximgproc.hpp>
 #endif

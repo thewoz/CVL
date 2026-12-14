@@ -289,6 +289,8 @@ namespace cvl {
 
     int margin = 20;
 
+#if CV_VERSION_MAJOR >= 5
+
     // font TrueType incorporato in OpenCV (testo UTF-8). fontScale e thickness
     // diventano altezza in pixel e peso del font, con le stesse proporzioni
     // che avevano con il vecchio font Hershey
@@ -309,6 +311,27 @@ namespace cvl {
 
     // Disegno il testo nella maschera alpha
     cv::putText(alpha, text, cv::Point(margin - box.x, margin - box.y), cv::Scalar(255), face, size, weight);
+
+#else
+
+    // OpenCV 4 non ha cv::FontFace: uso il font Hershey (come CVL v4.1.1)
+    int baseline = 0;
+
+    cv::Size textSize = cv::getTextSize(text, cv::FONT_HERSHEY_SIMPLEX, fontScale, thickness, &baseline);
+
+    int w = textSize.width + 2 * margin;
+    int h = textSize.height + baseline + 2 * margin;
+
+    // Canvas BGRA completamente trasparente
+    cv::Mat textImg(h, w, CV_8UC4, cv::Scalar(0, 0, 0, 0));
+    cv::Mat alpha(h, w, CV_8UC1, cv::Scalar(0));
+
+    cv::Point org(margin, margin + textSize.height);
+
+    // Disegno il testo nella maschera alpha
+    cv::putText(alpha, text, org, cv::FONT_HERSHEY_SIMPLEX, fontScale, cv::Scalar(255), thickness, cv::LINE_AA);
+
+#endif
 
     // Copio il colore del testo e il suo alpha nel canvas BGRA
     for(int y = 0; y < h; ++y) {
