@@ -47,9 +47,9 @@ its 1D result and only one check of the old suite noticed.
 | --- | --- | --- |
 | `labeling::get` | Oracle | 2 diagonal pixels → 2 blobs (4-conn) / 1 blob (8-conn); a 3-blob scene → labels in row-major baricenter order |
 | `blobs_t::finalize` | Oracle | baricenters computed, then labels reassigned 0,1,2 in row-major order |
-| `background` (MEDIAN/MODA/AVG/LIGHTEST/DARKEST/NONE/FIXED) | Oracle | per-pixel result of constant frames `{10,20,30,40,50}` |
+| `background` (MEDIAN/MODA/AVG/LIGHTEST/DARKEST/NONE/FIXED) | Oracle | per-pixel result of constant frames `{10,20,30,40,50}`; **regression: LIGHTEST/DARKEST/AVG on 16 bit and color frames** (DARKEST and AVG saturated at 255 with 16 bit, AVG used to throw with color) |
 | `baricenter::get` (GEOMETRIC, MAX_INTENSITY) | Oracle | single pixel `(5,7)` → `(5.5,7.5)` (+0.5 convention) |
-| `contours::get` | Oracle | filled 3×3 square → 8 internal / 12 external boundary pixels |
+| `contours::get` | Oracle | filled 3×3 square → 8 internal / 12 external boundary pixels; **regression: a 6×6 square that fills the image, or touches its corner, has 20 internal pixels** (the full one used to return none) |
 | `convert::from16to8` (LINEAR_MINMAX, UPPER, LOWER) | Oracle | min→0, max→255; UPPER returns `(INF,INF)`; `0x01FF` → exact high byte `1` (UPPER) and low byte `255` (LOWER) |
 | `clustering::NN` | Oracle | 4 points in two far-apart pairs → 2 clusters of 2 |
 | `utils` grid overloads (`medianFirstNNDistance`, `connectedComponents`) | Oracle | on 6 point sets (random, duplicates, collinear, coincident, groups, lattice) the grid gives exactly the median distance and the clusters of the brute-force version, also with a zero, negative or infinite distance; empty and single-point sets |

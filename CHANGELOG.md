@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `background::avg()` returns an image of the same type as the input (it was
+  always 8-bit). Nothing changes with `CV_8UC1` images.
+- **Tests**: 318 checks (they were 310).
+
+### Fixed
+
+- `contours::get()` in `INTERNAL` mode treats the outside of the image as
+  background: a blob on the border of the image has a closed contour, and one
+  that fills the image no longer returns an empty contour (issue #1).
+- `background::darkest()` and `background::avg()` with 16-bit images returned
+  at most 255; `background::avg()` with color images threw a `cv::Exception`.
+- `blobSplitting.hpp` compiles again with `_DEBUG_CVL_BLOBSPLITTING_`.
+
 ## v4.3 — 2026-12-23
 
 Changes since v4.2. **OpenCV 4 is supported again**, next to OpenCV 5. The

@@ -116,6 +116,20 @@ static void test_background() {
   dst.release(); cvl::background::get(frames, dst, "DARKEST");   CHECK(dst.at<uchar>(4,4) == 10);
   dst.release(); cvl::background::get(frames, dst, "NONE");      CHECK(dst.at<uchar>(4,4) == 30);
   dst.release(); cvl::background::get(frames, dst, "FIXED", 25); CHECK(dst.at<uchar>(4,4) == 30);
+
+  // regression: DARKEST and AVG with 16 bit images saturated at 255
+  std::vector<cv::Mat> frames16;
+  for(int v : {1000, 2000, 3000}) frames16.push_back(cv::Mat(8, 8, CV_16UC1, cv::Scalar(v)));
+  dst.release(); cvl::background::get(frames16, dst, "LIGHTEST"); CHECK(dst.type() == CV_16UC1 && dst.at<ushort>(4,4) == 3000);
+  dst.release(); cvl::background::get(frames16, dst, "DARKEST");  CHECK(dst.type() == CV_16UC1 && dst.at<ushort>(4,4) == 1000);
+  dst.release(); cvl::background::get(frames16, dst, "AVG");      CHECK(dst.type() == CV_16UC1 && dst.at<ushort>(4,4) == 2000);
+
+  // regression: AVG with color images used to throw
+  std::vector<cv::Mat> framesColor;
+  for(int v : {10, 20, 30}) framesColor.push_back(cv::Mat(8, 8, CV_8UC3, cv::Scalar(v, v+1, v+2)));
+  dst.release(); cvl::background::get(framesColor, dst, "LIGHTEST"); CHECK(dst.type() == CV_8UC3 && dst.at<cv::Vec3b>(4,4) == cv::Vec3b(30,31,32));
+  dst.release(); cvl::background::get(framesColor, dst, "DARKEST");  CHECK(dst.type() == CV_8UC3 && dst.at<cv::Vec3b>(4,4) == cv::Vec3b(10,11,12));
+  dst.release(); cvl::background::get(framesColor, dst, "AVG");      CHECK(dst.type() == CV_8UC3 && dst.at<cv::Vec3b>(4,4) == cv::Vec3b(20,21,22));
 }
 
 //****************************************************************************/
@@ -293,6 +307,17 @@ static void test_contours() {
   cvl::contours::get(img, cvl::contours::EXTERNAL, ce);
   CHECK(ci.size() == 8);   // border pixels of the filled square
   CHECK(ce.size() == 12);  // background ring around it
+
+  // regression: the outside of the image is background for the internal contour
+  cv::Mat full(6, 6, CV_8UC1, cv::Scalar(255));
+  cvl::contours::get(full, cvl::contours::INTERNAL, ci);
+  cvl::contours::get(full, cvl::contours::EXTERNAL, ce);
+  CHECK(ci.size() == 20 && ce.empty());
+
+  cv::Mat corner = cv::Mat::zeros(8, 8, CV_8UC1);
+  corner(cv::Rect(0, 0, 6, 6)).setTo(255);
+  cvl::contours::get(corner, cvl::contours::INTERNAL, ci);
+  CHECK(ci.size() == 20);
 }
 
 //****************************************************************************/

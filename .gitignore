@@ -49,3 +49,6 @@ Vallado/C++/Vallado.xcodeproj/xcuserdata/*
 /tests/test_cvl
 /tests/test_cvl_asan
 /tests/test_cvl_asan.dSYM
+
+# Claude Code local settings
+/.claude/settings.local.json

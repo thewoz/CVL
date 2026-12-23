@@ -61,6 +61,8 @@ namespace cvl::contours {
   // get
   //*****************************************************************************
   // Extract external or internal contour pixels from a binary image.
+  // INTERNAL: blob pixels next to the background or on the border of the image.
+  // EXTERNAL: background pixels next to a blob (only those inside the image).
   inline void get(const cv::Mat & image, int mode, std::vector<cv::Point> & contours) {
 
     if(image.channels() != 1)
@@ -124,25 +126,26 @@ namespace cvl::contours {
 
         for(int x=0; x<image.cols; ++x) {
 
-          // INTERNAL: tengo i pixel del blob (!= 0) con almeno un vicino di sfondo
+          // INTERNAL: tengo i pixel del blob (!= 0) con almeno un vicino di sfondo;
+          // l'esterno dell'immagine conta come sfondo
           if(cur[x] == 0) continue;
 
-          if(up && up[x] == 0){
+          if(!up || up[x] == 0){
             contours.push_back(cv::Point(x,y));
             continue;
           }
 
-          if(dn && dn[x] == 0){
+          if(!dn || dn[x] == 0){
             contours.push_back(cv::Point(x,y));
             continue;
           }
 
-          if((x+1) < image.cols && cur[x+1] == 0){
+          if((x+1) >= image.cols || cur[x+1] == 0){
             contours.push_back(cv::Point(x,y));
             continue;
           }
 
-          if((x-1) >= 0 && cur[x-1] == 0){
+          if((x-1) < 0 || cur[x-1] == 0){
             contours.push_back(cv::Point(x,y));
             continue;
           }

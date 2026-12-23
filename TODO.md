@@ -28,9 +28,30 @@ tenuti di proposito fuori dal README.
   proprio, confrontato con quello di OpenCV ma mai compilato con una di quelle
   versioni.
 
-- **Rendere la libreria thread-safe.** Oggi non lo è per tre stati condivisi:
+- **Rendere la libreria thread-safe.** Oggi non lo è per cinque stati condivisi:
   la palette dei colori inizializzata al primo uso (`colors`), i parametri
-  globali del detector in `subpixel` e il registro delle finestre di `window_t`.
+  globali del detector in `subpixel`, il registro delle finestre di `window_t`,
+  il generatore casuale `utils::rng()` e il tipo di baricentro
+  `blob_t::baricenterType`.
+
+- **Rettangolo al posto del cerchio nel watershed (da verificare, issue #2).**
+  In `blobsplitting::get` l'area incerta attorno a ogni blob è un cerchio di
+  raggio proporzionale alla massa, che taglia i blob allungati: una barra di
+  240x4 pixel con due nuclei più chiari passa da 960 a 62 pixel (498 con il
+  rettangolo). Il 2026-12-23 è stato provato `blob_t::roi` con un margine, e poi
+  tolto: con 8 pixel di margine i blob piccoli si allargano nel rumore.
+  Prova con `idra` su `20261110_ACQ002` (zanzare, 81 frame, splitting e watershed
+  accesi), su 1941 blob isolati e non divisi, rispetto allo splitting spento:
+
+  | Area incerta | Spostamento medio | massimo | Area media |
+  |---|---|---|---|
+  | cerchio (attuale) | 0.16 px | 1.63 px | +15% |
+  | `roi` + 8 pixel | 0.34 px | 3.38 px | +41% |
+  | `roi` + 3 pixel | 0.24 px | 2.38 px | +29% |
+  | `roi` + 1 pixel | 0.10 px | 0.79 px | +9% |
+
+  Il margine di 1 pixel sembra il migliore, ma va provato su una sequenza vera di
+  uccelli (`TO_DARK`) e sui blob che vengono davvero divisi.
 
 ## Bassa
 
@@ -43,7 +64,5 @@ tenuti di proposito fuori dal README.
   (comportamento documentato: un solo blob → un solo cluster in
   `clustering::NN`). Valutare se un giorno serva un contratto più esplicito.
 
-- **Due note `TODO` nel codice.** In `subpixel.hpp` (`findKeyPoints`) manca il
-  controllo che tutte le feature map abbiano la stessa dimensione; in
-  `blobSplitting.hpp` (watershed) è da valutare il rettangolo ruotato del blob
-  al posto del cerchio per delimitare l'area incerta.
+- **Nota `TODO` nel codice.** In `subpixel.hpp` (`findKeyPoints`) manca il
+  controllo che tutte le feature map abbiano la stessa dimensione.

@@ -127,14 +127,10 @@ namespace cvl::blobsplitting {
 
       int mass = (int)blob.size();
 
-      // creo un immagine di appoggio con un pixel di sfondo attorno al blob:
-      // contours::get() non considera sfondo l'esterno dell'immagine, e senza
-      // il bordo i pixel sul perimetro della roi non verrebbero mai erosi
-      cv::Size size = blob.getImageSize();
+      // creo un immagine di appoggio grande quanto il blob
+      cv::Mat thrsImg = cv::Mat::zeros(blob.getImageSize(), CV_8UC1);
 
-      cv::Mat thrsImg = cv::Mat::zeros(size.height + 2, size.width + 2, CV_8UC1);
-
-      cv::Point offset((int)blob.offset.x - 1, (int)blob.offset.y - 1);
+      cv::Point offset((int)blob.offset.x, (int)blob.offset.y);
 
       // ci disegno il blob sopra
       blob.drawMask(thrsImg, offset);
@@ -316,12 +312,11 @@ namespace cvl::blobsplitting {
       // disegno un cerchio nero per dire che quell'area non so cosa sia
       cv::circle(markers, blobs[i].baricenter, (int)r, cv::Scalar(0), cv::FILLED);
 
-      //TODO: forse meglio questo da valutare allargando anche i punti
-      //cv::rectangle(markers, blobs[i].rotatedRect.boundingRect(), cv::Scalar(0), cv::FILLED);
+      //TODO: da verificare il rettangolo (blobs[i].roi) al posto del cerchio,
+      //      che taglia i blob allungati: vedi TODO.md
 
   #ifdef _DEBUG_CVL_BLOBSPLITTING_
-      cv::circle(markersColor, blobs[i].baricenter, r, cvl::White, cv::FILLED);
-      //cv::rectangle(markers, blobs[i].rotatedRect.boundingRect(), cv::Scalar(0), cv::FILLED);
+      cv::circle(markersColor, blobs[i].baricenter, (int)r, cvl::white, cv::FILLED);
   #endif
 
     }
@@ -365,7 +360,7 @@ namespace cvl::blobsplitting {
 
         if(index == -1)
           wshed.at<cv::Vec3b>(i,j) = cv::Vec3b(0,0,0);
-        else if(index == 0 || index > newBlobs.size())
+        else if(index == 0 || index > (int)newBlobs.size())
           wshed.at<cv::Vec3b>(i,j) = cv::Vec3b(0,0,0);
         else
           wshed.at<cv::Vec3b>(i,j) = colorTab[index-1];

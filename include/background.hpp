@@ -58,12 +58,11 @@ namespace cvl::background {
   // Build a background image taking the minimum value for each pixel.
   inline void darkest(const std::vector<cv::Mat> & src, cv::Mat & dst) {
 
-    if(dst.empty()) dst.create(src[0].size(), src[0].type());
+    // parto dalla prima immagine: un valore iniziale fisso (255) sarebbe
+    // sbagliato con le immagini a 16 bit
+    src[0].copyTo(dst);
 
-    // Metto tutti i pixel a 255
-    dst.setTo(cv::Scalar(255,255,255));
-
-    for(size_t i=0; i<src.size(); ++i)
+    for(size_t i=1; i<src.size(); ++i)
       cv::min(src[i], dst, dst);
 
   }
@@ -187,16 +186,20 @@ namespace cvl::background {
   // avg
   //*****************************************************************************
   // Build a background image taking the per-pixel average.
+  // The output has the same type as the input images.
   inline void avg(const std::vector<cv::Mat> & src, cv::Mat & dst) {
 
-    cv::Mat avgTemp = cv::Mat::zeros(src[0].size(), CV_32F);
+    // a 16 bit la somma in float perderebbe precisione oltre i 256 frame
+    int depth = (src[0].depth() == CV_8U) ? CV_32F : CV_64F;
 
-    // cv::accumulate accepts an 8-bit source into a 32F accumulator,
+    cv::Mat avgTemp = cv::Mat::zeros(src[0].size(), CV_MAKETYPE(depth, src[0].channels()));
+
+    // cv::accumulate converts the source to the accumulator type,
     // so no explicit per-frame conversion is needed
     for(size_t i=0; i<src.size(); ++i)
       cv::accumulate(src[i], avgTemp);
 
-    cv::convertScaleAbs(avgTemp, dst, 1.0 / (double) src.size());
+    avgTemp.convertTo(dst, src[0].depth(), 1.0 / (double) src.size());
 
   }
 
