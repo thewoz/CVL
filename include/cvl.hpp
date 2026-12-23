@@ -21,7 +21,7 @@
 #ifndef _H_CVL_H_
 #define _H_CVL_H_
 
-#define CVL_LIB_VERSION "Cvl Lib v4.3"
+#define CVL_LIB_VERSION "Cvl Lib v4.3.1"
 
 //*****************************************************************************
 // General third-party includes
