@@ -364,10 +364,12 @@ namespace cvl {
     //*****************************************************************************
     // Save blob barycenters and optional frame summary to streams.
     // The intensity column is the blob "MAX", "MIN" or "MEAN" intensity.
-    void save(FILE * outputPoints, int camera, int frame, FILE * outputFrame = NULL, const std::string & intensity = "MAX") const {
+    // With "MEAN_MAX" or "MEAN_MIN" there are two intensity columns: the mean, then the peak.
+    // If area is true a last column with the number of pixels of the blob is added.
+    void save(FILE * outputPoints, int camera, int frame, FILE * outputFrame = NULL, const std::string & intensity = "MAX", bool area = false) const {
 
-      if(intensity != "MAX" && intensity != "MIN" && intensity != "MEAN")
-        cvl::log::error("cvl::blobs_t::save() error: the intensity must be MAX, MIN or MEAN\n");
+      if(intensity != "MAX" && intensity != "MIN" && intensity != "MEAN" && intensity != "MEAN_MAX" && intensity != "MEAN_MIN")
+        cvl::log::error("cvl::blobs_t::save() error: the intensity must be MAX, MIN, MEAN, MEAN_MAX or MEAN_MIN\n");
 
       for(size_t i=0; i<blobs.size(); ++i) {
 
@@ -376,7 +378,14 @@ namespace cvl {
         if(intensity == "MAX") value = blobs[i].iMax;
         if(intensity == "MIN") value = blobs[i].iMin;
 
-        fprintf(outputPoints, "%d %04d %04d %.4f %.4f %.1f\n", camera, frame, blobs[i].label, blobs[i].baricenter.x, blobs[i].baricenter.y, value);
+        fprintf(outputPoints, "%d %04d %04d %.4f %.4f %.1f", camera, frame, blobs[i].label, blobs[i].baricenter.x, blobs[i].baricenter.y, value);
+
+        if(intensity == "MEAN_MAX") fprintf(outputPoints, " %.1f", (double)blobs[i].iMax);
+        if(intensity == "MEAN_MIN") fprintf(outputPoints, " %.1f", (double)blobs[i].iMin);
+
+        if(area) fprintf(outputPoints, " %zu", blobs[i].size());
+
+        fprintf(outputPoints, "\n");
 
       }
 

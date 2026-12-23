@@ -6,10 +6,18 @@ LIBRARY_NAME=cvl
 # Test build configuration
 CXX      ?= c++
 CXXFLAGS ?= -std=c++17 -Wall -Wextra -Wconversion -O2
+# OpenCV 5 if pkg-config finds it, otherwise OpenCV 4; override with
+# make OPENCV_PKG=opencv4 test
+OPENCV_PKG ?= $(shell pkg-config --exists opencv5 && echo opencv5 || echo opencv4)
 # -isystem: gli header OpenCV non devono generare warning nelle build -Wpedantic
-OPENCV_CFLAGS = $(shell pkg-config --cflags opencv5 | sed 's/-I/-isystem /g')
-OPENCV_LIBS   = $(shell pkg-config --libs opencv5)
-OPENCV_LIBDIR = $(shell pkg-config --variable=libdir opencv5)
+OPENCV_CFLAGS = $(shell pkg-config --cflags $(OPENCV_PKG) | sed 's/-I/-isystem /g')
+OPENCV_LIBDIR = $(shell pkg-config --variable=libdir $(OPENCV_PKG))
+OPENCV_VERSION = $(shell pkg-config --modversion $(OPENCV_PKG))
+# OpenCV 4 and 5 installed in the same prefix share the unversioned library names
+# (-lopencv_core is whichever was installed last): link the files of the exact
+# version when they exist, otherwise keep the -l flag
+opencv_lib  = $(firstword $(wildcard $(OPENCV_LIBDIR)/lib$(1).$(OPENCV_VERSION).dylib $(OPENCV_LIBDIR)/lib$(1).so.$(OPENCV_VERSION)) -l$(1))
+OPENCV_LIBS = $(foreach flag,$(shell pkg-config --libs $(OPENCV_PKG)),$(if $(filter -lopencv_%,$(flag)),$(call opencv_lib,$(patsubst -l%,%,$(flag))),$(flag)))
 TEST_SRC = tests/test_cvl.cpp
 TEST_BIN = tests/test_cvl
 TEST_BIN_ASAN = tests/test_cvl_asan

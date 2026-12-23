@@ -21,7 +21,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <string>
+
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
 
 static int checks = 0;
 
@@ -29,6 +34,27 @@ static int checks = 0;
     if(!(cond)) { fprintf(stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); exit(1); } \
     ++checks; \
   } while(0)
+
+//****************************************************************************/
+// helper: true if call() ends in abort(). It runs in a forked process, where
+// SIGABRT becomes an exit code (no crash report) and stderr is silenced
+//****************************************************************************/
+static void onAbort(int) { _exit(42); }
+
+static bool aborts(const std::function<void()> & call) {
+  fflush(nullptr);
+  pid_t pid = fork();
+  if(pid < 0) return false;
+  if(pid == 0) {
+    signal(SIGABRT, onAbort);
+    if(freopen("/dev/null", "w", stderr) == nullptr) _exit(1);
+    call();
+    _exit(0);
+  }
+  int status = 0;
+  if(waitpid(pid, &status, 0) != pid) return false;
+  return WIFEXITED(status) && WEXITSTATUS(status) == 42;
+}
 
 //****************************************************************************/
 // helper: temp directory for the file-based loaders
@@ -468,6 +494,9 @@ static void test_enhance() {
   g.at<uchar>(0) = 0; g.at<uchar>(1) = 64; g.at<uchar>(2) = 255;
   cvl::enhance::get(g, "GAMMA", 2.0);
   CHECK(g.at<uchar>(0) == 0 && g.at<uchar>(1) == 128 && g.at<uchar>(2) == 255);
+  // an empty grid is refused (OpenCV would divide by zero)
+  CHECK(aborts([&r]() { cv::Mat m = r.clone(); cvl::enhance::clahe(m, 2, cv::Size(0, 8)); }));
+  CHECK(aborts([&r]() { cv::Mat m = r.clone(); cvl::enhance::clahe(m, 2, cv::Size(8, 0)); }));
   t = r.clone(); cvl::enhance::get(t, "CLAHE", 2, 8, 8);
   CHECK(t.size() == r.size() && t.type() == CV_8UC1);
 }
@@ -509,10 +538,10 @@ static void test_blob_draw() {
   cv::Mat two = cv::Mat::zeros(10, 10, CV_8UC1);
   two.at<uchar>(2,2) = 10; two.at<uchar>(2,3) = 30;
   cvl::labeling::get(two, cvl::labeling::NEXT_NEAREST_NEIGHBOURS, 1, blobs, two);
-  auto savedLine = [&blobs](const char * mode) {
+  auto savedLine = [&blobs](const char * mode, bool area = false) {
     FILE * f = openFile(tmpPath("save.txt"), "w");
     if(mode == nullptr) blobs.save(f, 1, 7);
-    else                blobs.save(f, 1, 7, NULL, mode);
+    else                blobs.save(f, 1, 7, NULL, mode, area);
     fclose(f);
     char line[256] = "";
     f = openFile(tmpPath("save.txt"), "r");
@@ -524,6 +553,11 @@ static void test_blob_draw() {
   CHECK(savedLine("MAX")   == "1 0007 0000 3.0000 2.5000 30.0\n");
   CHECK(savedLine("MIN")   == "1 0007 0000 3.0000 2.5000 10.0\n");
   CHECK(savedLine("MEAN")  == "1 0007 0000 3.0000 2.5000 20.0\n");
+  // two intensity columns (mean, then peak) and the optional area column
+  CHECK(savedLine("MEAN_MAX")       == "1 0007 0000 3.0000 2.5000 20.0 30.0\n");
+  CHECK(savedLine("MEAN_MIN")       == "1 0007 0000 3.0000 2.5000 20.0 10.0\n");
+  CHECK(savedLine("MAX", true)      == "1 0007 0000 3.0000 2.5000 30.0 2\n");
+  CHECK(savedLine("MEAN_MAX", true) == "1 0007 0000 3.0000 2.5000 20.0 30.0 2\n");
 }
 
 //****************************************************************************/

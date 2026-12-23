@@ -29,7 +29,7 @@ The `test_values_*` functions run the library on one deterministic synthetic
 scene (`makeScene()`: a ramp with noise, two touching bright circles, a bright
 rectangle and a dark circle) and compare the results with known numbers:
 thresholds, pixel sums, blob masses, baricenters, poses. The expected values
-were obtained once with OpenCV 5.1, so
+were obtained once with OpenCV 5.1 (and are the same with OpenCV 4.15), so
 they are a regression lock rather than a proof of correctness: integer-exact
 operations are compared exactly, the ones that go through floating point
 filters with a relative tolerance of 0.2% (`near()`), so that a different SIMD
@@ -74,7 +74,8 @@ its 1D result and only one check of the old suite noticed.
 | `denoising::get` (all algos), `blur`, `bilateralFilter` | Regression | pixel sums on the scene (exact for the rank/morphological filters); **regression: `bilateralFilter` used to throw** |
 | `convert::from16to8` (all modes), `histogram8bit/16bit` | Regression | alpha/beta and pixel sum of every mode; histogram size, total, min/max, skipped value and mask; **regression: 1D histograms are 1xN with OpenCV 5** |
 | `labeling`, `contours`, `baricenter` (all 5 algos) | Regression | blob masses, roi and baricenters of the scene; contour pixel counts |
-| `blobs_t::save` | Oracle | exact output line for the default, `MAX`, `MIN` and `MEAN` intensity column |
+| `blobs_t::save` | Oracle | exact output line for the default, `MAX`, `MIN`, `MEAN`, `MEAN_MAX` and `MEAN_MIN` intensity columns, with and without the area column |
+| `enhance::clahe` with an empty grid | Death | a 0x8 or 8x0 grid ends in `abort()` (checked in a forked process) |
 | `resize`, `scaleRect`, `save`, `open`, `open16bitC1` | Oracle | output sizes; PNG 8/16 bit, TIFF 16 bit and BGR PNG round-trip bit by bit with the same type |
 | `drawParabola`, `drawString`, `drawNumber`, `draw::dashedCircle`, `draw::cross` | Smoke + Regression | run on a real canvas without crashing (`drawParabola` with huge coefficients); exact pixel sum of a canvas without text |
 | `threshold::otsu` with a mask, `utils::otsu` | Oracle | image with two halves of two gray levels each: the threshold of the whole image separates the halves, the one of a masked half separates its two levels; empty mask → 0; output zero outside the mask, also in place; excluded value |
@@ -97,7 +98,8 @@ synthesize in-process:
   (JPEG) are not round-tripped.
 - **Error paths** — every `cvl::log::error()` call ends in `abort()`,
   so bad-argument / empty-input branches cannot be exercised from inside the same
-  process without forking. The validation checks (empty blob collections,
+  process without forking (only the grid check of `enhance::clahe` is, through
+  the `aborts()` helper). The other validation checks (empty blob collections,
   non-CV_8UC1 inputs, empty loader column lists, and the 2026-07-16 additions:
   deflicker time/local means mismatch, `threshold::*` mask validation, `starflag` type
   check, `corners_t` frame bound, `contours::get` mode validation) are

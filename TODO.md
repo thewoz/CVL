@@ -19,6 +19,15 @@ tenuti di proposito fuori dal README.
     controllo del tipo in `starflag`, limite sul frame in `corners_t`,
     validazione del modo in `contours::get`.
 
+- **Linux.** La libreria è sviluppata e provata solo su macOS: rieseguire
+  `make test`, `make test_asan` (con `detect_leaks=1`) e `make lint` su Linux,
+  e compilare con GCC.
+
+- **OpenCV 4 prima della 4.12.** Con la 4.15 la suite passa per intero. Le
+  versioni precedenti alla 4.12 usano in `threshold::utils::otsu` un calcolo
+  proprio, confrontato con quello di OpenCV ma mai compilato con una di quelle
+  versioni.
+
 - **Rendere la libreria thread-safe.** Oggi non lo è per tre stati condivisi:
   la palette dei colori inizializzata al primo uso (`colors`), i parametri
   globali del detector in `subpixel` e il registro delle finestre di `window_t`.
@@ -33,3 +42,8 @@ tenuti di proposito fuori dal README.
 - **`utils::medianFirstNNDistance` con un solo elemento restituisce `FLT_MAX`**
   (comportamento documentato: un solo blob → un solo cluster in
   `clustering::NN`). Valutare se un giorno serva un contratto più esplicito.
+
+- **Due note `TODO` nel codice.** In `subpixel.hpp` (`findKeyPoints`) manca il
+  controllo che tutte le feature map abbiano la stessa dimensione; in
+  `blobSplitting.hpp` (watershed) è da valutare il rettangolo ruotato del blob
+  al posto del cerchio per delimitare l'area incerta.

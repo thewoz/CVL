@@ -1,5 +1,36 @@
 # Changelog
 
+## v4.3 — 2026-12-23
+
+Changes since v4.2. **OpenCV 4 is supported again**, next to OpenCV 5. The
+existing calls behave as in v4.2.
+
+### New
+
+- **OpenCV 4 or 5.** `cvl.hpp` accepts both; the test suite passes with 4.15
+  and 5.1. Where OpenCV 4 lacks a function CVL falls back:
+  - `drawRotatedText()` and `drawDistanceMarker()` use the Hershey font, as in
+    v4.1.1, instead of `cv::FontFace`;
+  - `threshold::utils::otsu()` computes the threshold itself before OpenCV
+    4.12, which has no `cv::thresholdWithMask`. Same threshold as OpenCV on
+    9000 test cases.
+- **`blobs_t::save()`**: the intensity can also be `"MEAN_MAX"` or
+  `"MEAN_MIN"`, which write two columns (the mean, then the peak), and a new
+  last argument `area` adds a column with the number of pixels of the blob.
+- **Makefile**: `OPENCV_PKG` selects the OpenCV to build with. By default it is
+  `opencv5` when `pkg-config` finds it, `opencv4` otherwise.
+  The libraries are linked by exact version, so OpenCV 4 and 5 can live in the
+  same prefix.
+
+### Changed
+
+- **Tests**: 310 checks (they were 304).
+
+### Fixed
+
+- `enhance::clahe()` with a tiles grid smaller than 1x1 reports an error
+  instead of dividing by zero inside OpenCV.
+
 ## v4.2 — 2026-12-10
 
 Changes since v4.1.1. **OpenCV 4 is no longer supported**: CVL now uses

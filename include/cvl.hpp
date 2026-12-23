@@ -21,7 +21,7 @@
 #ifndef _H_CVL_H_
 #define _H_CVL_H_
 
-#define CVL_LIB_VERSION "Cvl Lib v4.2"
+#define CVL_LIB_VERSION "Cvl Lib v4.3"
 
 //*****************************************************************************
 // General third-party includes
@@ -35,6 +35,7 @@
 #endif
 
 // Optional opencv_contrib modules: HAVE_OPENCV_* is defined by OpenCV
+// (opencv2/opencv_modules.hpp) for the modules it was built with.
 #ifdef HAVE_OPENCV_XIMGPROC
   #include <opencv2/ximgproc.hpp>
 #endif
