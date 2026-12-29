@@ -6,10 +6,13 @@
 
 - `background::avg()` returns an image of the same type as the input (it was
   always 8-bit). Nothing changes with `CV_8UC1` images.
-- **Tests**: 318 checks (they were 310).
+- **Tests**: 328 checks (they were 310).
 
 ### Fixed
 
+- Watershed refinement in `blobsplitting::get()` no longer cuts off the
+  ends of long blobs. The unknown region follows the original mask with
+  a one-pixel margin (issue #2).
 - `contours::get()` in `INTERNAL` mode treats the outside of the image as
   background: a blob on the border of the image has a closed contour, and one
   that fills the image no longer returns an empty contour (issue #1).
