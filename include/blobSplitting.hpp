@@ -303,22 +303,18 @@ namespace cvl::blobsplitting {
     std::vector<cv::Vec3b> colorTab;
   #endif
 
-    // ciclo sui blob di partenza (quelli non splittati)
-    for(size_t i=0; i<blobs.size(); ++i) {
-
-      // mi calcolo un raggio che lo racchiude (2.5 volte quello del cerchio di pari area)
-      double r = sqrt(blobs[i].size() / M_PI) * 2.5;
-
-      // disegno un cerchio nero per dire che quell'area non so cosa sia
-      cv::circle(markers, blobs[i].baricenter, (int)r, cv::Scalar(0), cv::FILLED);
-
-      //TODO: da verificare il rettangolo (blobs[i].roi) al posto del cerchio,
-      //      che taglia i blob allungati: vedi TODO.md
+    // Keep the full shape of each original blob, plus one pixel around it.
+    // A circle can cut off the ends of a long blob, while a bounding box
+    // can let the seeds grow into empty corners.
+    {
+      cv::Mat uncertain(original.size(), CV_8UC1);
+      blobs.drawMask(uncertain);
+      cv::dilate(uncertain, uncertain, cv::Mat());
+      markers.setTo(0, uncertain);
 
   #ifdef _DEBUG_CVL_BLOBSPLITTING_
-      cv::circle(markersColor, blobs[i].baricenter, (int)r, cvl::white, cv::FILLED);
+      markersColor.setTo(cv::Scalar::all(255), uncertain);
   #endif
-
     }
 
     // ciclo sui blob dopo lo split e metto i seed

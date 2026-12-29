@@ -175,6 +175,39 @@ static void test_blobsplitting() {
   CHECK(blobs.size() == 2);
   CHECK(blobs[0].size() > 0 && blobs[1].size() > 0);
 
+  // Two cores at the ends of a 240x4 bar lie outside the old circle around
+  // its center. Check the recovered area on both sides of that circle;
+  // watershed can assign a flat plateau to either seed.
+  for(bool dark : {false, true}) {
+    cv::Mat bar = cv::Mat::zeros(40, 280, CV_8UC1);
+    cv::rectangle(bar, cv::Rect(20, 18, 240, 4), cv::Scalar(140), cv::FILLED);
+    cv::rectangle(bar, cv::Rect(22, 18, 6, 4), cv::Scalar(245), cv::FILLED);
+    cv::rectangle(bar, cv::Rect(252, 18, 6, 4), cv::Scalar(245), cv::FILLED);
+    cv::Mat mask = bar > 0;
+    if(dark) cv::bitwise_not(bar, bar);
+    cvl::labeling::get(mask, cvl::labeling::NEXT_NEAREST_NEIGHBOURS, 1, blobs, bar);
+    CHECK(blobs.size() == 1);
+    cvl::blobsplitting::get(blobs, bar, bar, dark ? "TO_DARK" : "TO_WHITE",
+                             50, 10, 4, false, true, 0, cvl::labeling::NEXT_NEAREST_NEIGHBOURS);
+    CHECK(blobs.size() == 2);
+    blobs.drawMask(mask);
+    CHECK(cv::countNonZero(mask(cv::Rect(60, 18, 10, 4))) > 0);
+    CHECK(cv::countNonZero(mask(cv::Rect(210, 18, 10, 4))) > 0);
+  }
+
+  // A bounding box would also open up the empty corner of this L to flooding.
+  cv::Mat flat(48, 48, CV_8UC1, cv::Scalar(100));
+  cv::Mat elbow = cv::Mat::zeros(flat.size(), CV_8UC1);
+  cv::rectangle(elbow, cv::Rect(8, 8, 4, 32), cv::Scalar(255), cv::FILLED);
+  cv::rectangle(elbow, cv::Rect(8, 36, 32, 4), cv::Scalar(255), cv::FILLED);
+  cvl::labeling::get(elbow, cvl::labeling::NEXT_NEAREST_NEIGHBOURS, 1, blobs, flat);
+  cvl::blobsplitting::get(blobs, flat, flat, "TO_DARK", 500, 10, 4, false, true, 0,
+                           cvl::labeling::NEXT_NEAREST_NEIGHBOURS);
+  CHECK(blobs.size() == 1);
+  cv::Mat refined(flat.size(), CV_8UC1);
+  blobs.drawMask(refined);
+  CHECK(cv::countNonZero(refined(cv::Rect(13, 8, 27, 27))) == 0);
+
   // FIXED mode
   cvl::labeling::get(bin, cvl::labeling::NEXT_NEAREST_NEIGHBOURS, 1, blobs, img);
   cvl::blobsplitting::get(blobs, img, img, "TO_WHITE", 100, 20, 5, false, false, 0, cvl::labeling::NEXT_NEAREST_NEIGHBOURS);

@@ -34,9 +34,9 @@ tenuti di proposito fuori dal README.
   il generatore casuale `utils::rng()` e il tipo di baricentro
   `blob_t::baricenterType`.
 
-- **Rettangolo al posto del cerchio nel watershed (da verificare, issue #2).**
-  In `blobsplitting::get` l'area incerta attorno a ogni blob è un cerchio di
-  raggio proporzionale alla massa, che taglia i blob allungati: una barra di
+- **Watershed: ripetere la prova sulle zanzare con la maschera dilatata.**
+  In `blobsplitting::get` il vecchio cerchio di raggio proporzionale alla
+  massa tagliava i blob allungati (issue #2): una barra di
   240x4 pixel con due nuclei più chiari passa da 960 a 62 pixel (498 con il
   rettangolo). Il 2026-12-23 è stato provato `blob_t::roi` con un margine, e poi
   tolto: con 8 pixel di margine i blob piccoli si allargano nel rumore.
@@ -45,13 +45,15 @@ tenuti di proposito fuori dal README.
 
   | Area incerta | Spostamento medio | massimo | Area media |
   |---|---|---|---|
-  | cerchio (attuale) | 0.16 px | 1.63 px | +15% |
+  | cerchio | 0.16 px | 1.63 px | +15% |
   | `roi` + 8 pixel | 0.34 px | 3.38 px | +41% |
   | `roi` + 3 pixel | 0.24 px | 2.38 px | +29% |
   | `roi` + 1 pixel | 0.10 px | 0.79 px | +9% |
 
-  Il margine di 1 pixel sembra il migliore, ma va provato su una sequenza vera di
-  uccelli (`TO_DARK`) e sui blob che vengono davvero divisi.
+  Su due sequenze di uccelli in volo (`TO_DARK`), anche per i blob divisi,
+  lo spostamento medio è minore dilatando la maschera iniziale di un pixel
+  che allargando il rettangolo di un pixel. Manca il confronto su
+  `20261110_ACQ002` con la stessa maschera.
 
 ## Bassa
 
